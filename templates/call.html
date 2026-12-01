@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Medicaid Assist</title>
+  <style>
+    :root {
+      --navy: #0b3a6e;
+      --navy-deep: #072a52;
+      --blue: #1a5fad;
+      --blue-bright: #2563eb;
+      --blue-soft: #e8f1fb;
+      --blue-mid: #c5daf3;
+      --ink: #1c2430;
+      --muted: #5b6777;
+      --line: #d9e2ec;
+      --bg: #f3f6fa;
+      --white: #ffffff;
+      --danger: #b42318;
+      --ok: #067647;
+      --shadow: 0 8px 24px rgba(15, 40, 80, 0.08);
+      --radius: 14px;
+      --sidebar-w: 248px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    button, input, select { font: inherit; }
+    a { color: var(--blue); }
+
+    .app {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      padding: 1.25rem 1rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    .brand {
+      padding: 0.25rem 0.5rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      margin-bottom: 0.85rem;
+    }
+    .brand-logo {
+      display: block;
+      width: min(100%, 188px);
+      height: auto;
+      max-height: 52px;
+      object-fit: contain;
+      object-position: left center;
+    }
+    .product {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+      padding: 0 0.15rem;
+    }
+
+    .nav { display: flex; flex-direction: column; gap: 0.35rem; }
+    .nav button {
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 0.7rem 0.85rem;
+      border-radius: 10px;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      font-weight: 600;
+      font-size: 0.92rem;
+      transition:
+        background-color 0.22s ease,
+        color 0.22s ease,
+        transform 0.22s ease,
+        box-shadow 0.22s ease;
+    }
+    .nav button:hover { background: #f5f8fc; transform: translateX(2px); }
+    .nav button.active {
+      background: var(--blue-soft);
+      color: var(--navy);
+    }
+    .nav button:active { transform: translateX(1px) scale(0.98); }
+    .nav svg {
+      width: 18px;
+      height: 18px;
+      opacity: 0.9;
+      flex: 0 0 auto;
+      transition: transform 0.22s ease;
+    }
+    .nav button:hover svg { transform: scale(1.08); }
+
+    .main { display: flex; flex-direction: column; min-width: 0; }
+    .content {
+      padding: 1.5rem 1.25rem 2.5rem;
+      max-width: 1040px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.5rem 1.5rem 1.25rem;
+    }
+    .card h1 {
+      margin: 0 0 0.35rem;
+      font-size: 1.55rem;
+      color: var(--ink);
+    }
+    .card .lede {
+      margin: 0 0 1.35rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    .section {
+      border-top: 1px solid var(--line);
+      padding-top: 1.15rem;
+      margin-top: 0.35rem;
+    }
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      color: var(--blue);
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 0.95rem;
+    }
+    .section-title svg { width: 18px; height: 18px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.9rem 1rem;
+    }
+    .field { display: flex; flex-direction: column; gap: 0.35rem; }
+    .field.full { grid-column: 1 / -1; }
+    label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    label .req { color: #c62828; }
+    input, select {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.7rem 0.8rem;
+      background: #fff;
+      color: var(--ink);
+      outline: none;
+      width: 100%;
+    }
+    input:focus, select:focus {
+      border-color: var(--blue-mid);
+      box-shadow: 0 0 0 3px rgba(26, 95, 173, 0.12);
+    }
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-bottom: 0.35rem;
+    }
+    .option-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0.85rem 0.95rem;
+      background: #f8fbff;
+    }
+    .option-card .opt-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.45rem;
+      height: 1.45rem;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--navy);
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin-bottom: 0.45rem;
+    }
+    .option-card strong {
+      display: block;
+      font-size: 0.9rem;
+      color: var(--ink);
+      margin-bottom: 0.25rem;
+    }
+    .option-card p {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .live-agent-box {
+      border: 1px solid var(--blue-mid);
+      background: linear-gradient(180deg, #f3f8ff 0%, #ffffff 100%);
+      border-radius: 12px;
+      padding: 1rem 1.05rem;
+      display: grid;
+      gap: 0.55rem;
+    }
+    .live-agent-box .agent-name {
+      font-size: 1.05rem;
+      font-weight: 750;
+      color: var(--navy);
+    }
+    .live-agent-box .agent-title {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: -0.25rem;
+    }
+    .live-meta {
+      display: grid;
+      gap: 0.35rem;
+      font-size: 0.86rem;
+      color: var(--ink);
+    }
+    .live-meta span.label {
+      color: var(--muted);
+      font-weight: 600;
+      min-width: 4.5rem;
+      display: inline-block;
+    }
+    .live-meta a { font-weight: 650; word-break: break-all; }
+    .config-note {
+      margin: 0.85rem 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .phone-row {
+      display: grid;
+      grid-template-columns: 128px 1fr;
+      gap: 0.55rem;
+      align-items: stretch;
+    }
+
+    .cc-picker { position: relative; width: 100%; }
+    .cc-trigger {
+      width: 100%;
+      height: 100%;
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      padding: 0.55rem 0.55rem 0.55rem 0.65rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    .cc-trigger:hover,
+    .cc-picker.open .cc-trigger {
+      border-color: var(--blue-mid);
+      box-shadow: 0 0 0 3px rgba(26, 95, 173, 0.12);
+    }
+    .cc-flag {
+      font-size: 1.15rem;
+      line-height: 1;
+      width: 1.25rem;
+      text-align: center;
+      flex: 0 0 auto;
+    }
+    .cc-code { flex: 1 1 auto; text-align: left; }
+    .cc-caret {
+      width: 0;
+      height: 0;
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-top: 5px solid var(--muted);
+      margin-left: 0.15rem;
+      transition: transform 0.2s ease;
+    }
+    .cc-picker.open .cc-caret { transform: rotate(180deg); }
+    .cc-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 220px;
+      z-index: 40;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(15, 40, 80, 0.12);
+      padding: 0.35rem;
+      overflow: hidden;
+    }
+    .cc-picker.open .cc-menu { display: block; }
+    .cc-option {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      border-radius: 8px;
+      padding: 0.55rem 0.65rem;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      cursor: pointer;
+      color: var(--ink);
+      text-align: left;
+      font-size: 0.88rem;
+      transition: background-color 0.15s ease;
+    }
+    .cc-option:hover,
+    .cc-option[aria-selected="true"] { background: var(--blue-soft); }
+    .cc-option .cc-name {
+      flex: 1 1 auto;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .cc-option .cc-dial {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+      padding-top: 0.25rem;
+    }
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 0.25rem;
+    }
+    .panel-head h1 { margin: 0; }
+    .panel-head .lede { margin-top: 0.45rem; margin-bottom: 0; }
+
+    .btn {
+      border: 0;
+      border-radius: 8px;
+      padding: 0.72rem 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      min-width: 132px;
+      position: relative;
+      overflow: hidden;
+      transform: translateY(0) scale(1);
+      transition:
+        background-color 0.25s ease,
+        color 0.25s ease,
+        box-shadow 0.25s ease,
+        transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.2s ease;
+    }
+    .btn::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.28) 45%, transparent 70%);
+      transform: translateX(-120%);
+      transition: transform 0.55s ease;
+      pointer-events: none;
+    }
+    .btn:hover:not(:disabled)::after { transform: translateX(120%); }
+    .btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.02); }
+    .btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.97);
+      transition-duration: 0.12s;
+    }
+    .btn-sm {
+      min-width: 0;
+      padding: 0.55rem 0.95rem;
+      font-size: 0.88rem;
+      flex: 0 0 auto;
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    .btn-secondary {
+      background: #e9eef4;
+      color: var(--ink);
+      box-shadow: 0 1px 0 rgba(15, 40, 80, 0.04);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: #dde5ee;
+      box-shadow: 0 8px 18px rgba(15, 40, 80, 0.1);
+    }
+    .btn-primary {
+      background: var(--navy);
+      color: white;
+      box-shadow: 0 6px 14px rgba(11, 58, 110, 0.22);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--navy-deep);
+      box-shadow: 0 10px 22px rgba(11, 58, 110, 0.28);
+    }
+
+    .banner {
+      display: none;
+      margin-top: 1rem;
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+    .banner.show { display: block; }
+    .banner.ok {
+      background: #eaf7ef;
+      color: var(--ok);
+      border: 1px solid #b7e4c7;
+    }
+    .banner.err {
+      background: #fef3f2;
+      color: var(--danger);
+      border: 1px solid #fecdca;
+    }
+    .banner.info {
+      background: var(--blue-soft);
+      color: var(--navy);
+      border: 1px solid var(--blue-mid);
+    }
+    .banner code {
+      background: #eef2f7;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.85em;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem 1rem;
+    }
+    .calls-table-wrap {
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    table.calls-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      min-width: 640px;
+    }
+    table.calls-table th,
+    table.calls-table td {
+      padding: 0.8rem 0.85rem;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: middle;
+    }
+    table.calls-table th {
+      background: #f5f8fc;
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      font-weight: 700;
+    }
+    table.calls-table tbody tr:last-child > td { border-bottom: 0; }
+    table.calls-table td.name-cell { font-weight: 700; color: var(--ink); }
+    table.calls-table td.time-cell {
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    .call-status {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0.2rem 0.65rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #eef2f7;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .call-status.in-progress { background: #fff8eb; color: #8a5a00; }
+    .call-status.successful { background: #eaf7ef; color: var(--ok); }
+    .call-status.failed { background: #fef3f2; color: var(--danger); }
+
+    .flow-note {
+      margin: 0 0 1.1rem;
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+    .flow-note a { font-weight: 600; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .btn::after, .nav button, .nav svg { transition: none !important; }
+      .btn:hover:not(:disabled),
+      .btn:active:not(:disabled),
+      .nav button:hover,
+      .nav button:active { transform: none; }
+      .btn:hover:not(:disabled)::after { transform: none; }
+    }
+
+    @media (max-width: 860px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .grid { grid-template-columns: 1fr; }
+      .options-grid { grid-template-columns: 1fr; }
+      .nav { flex-direction: row; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <img
+            class="brand-logo"
+            src="/static/dataterrain-logo.png"
+            alt="DataTerrain"
+            width="188"
+            height="52"
+          />
+        </div>
+        <div class="product">AI Medicaid Assist</div>
+      </div>
+
+      <nav class="nav" aria-label="Primary">
+        <button type="button" class="active" data-view="start">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 11c1.66 0 3-1.57 3-3.5S17.66 4 16 4s-3 1.57-3 3.5 1.34 3.5 3 3.5zM8 11c1.66 0 3-1.57 3-3.5S9.66 4 8 4 5 5.57 5 7.5 6.34 11 8 11z"/>
+            <path d="M8 13c-2.67 0-8 1.34-8 4v2h10v-2c0-1.1.45-2.1 1.17-2.9C10.2 13.4 9.13 13 8 13zm8 0c-.29 0-.58.02-.86.05 1.16.84 1.86 1.98 1.86 3.45v2h8v-2c0-2.66-5.33-4-9-4z"/>
+          </svg>
+          Start call
+        </button>
+        <button type="button" data-view="live-agent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          Live agent
+        </button>
+        <button type="button" data-view="calls">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.83.29 1.7.5 2.6.62A2 2 0 0 1 22 16.92z"/>
+          </svg>
+          Calls
+        </button>
+      </nav>
+    </aside>
+
+    <div class="main">
+      <main class="content">
+        <section id="view-start" class="panel active">
+          <div class="card">
+            <h1>AI Medicaid Assist</h1>
+            <p class="lede">
+              Start a call to help someone with Medicare Savings and Apple Health.
+            </p>
+
+            <div class="section" style="border-top:0;padding-top:0;margin-top:0;">
+              <div class="section-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M8 12h8M12 8v8"/>
+                </svg>
+                What Maya can offer
+              </div>
+              <div class="options-grid">
+                <div class="option-card">
+                  <div class="opt-num">1</div>
+                  <strong>Live person</strong>
+                  <p>Connects the caller to your live agent.</p>
+                </div>
+                <div class="option-card">
+                  <div class="opt-num">2</div>
+                  <strong>How-to video</strong>
+                  <p>Texts a short video they can watch.</p>
+                </div>
+                <div class="option-card">
+                  <div class="opt-num">3</div>
+                  <strong>AI guide</strong>
+                  <p>Guides them while they fill the form.</p>
+                </div>
+                <div class="option-card">
+                  <div class="opt-num">4</div>
+                  <strong>AI fill</strong>
+                  <p>Collects answers and helps fill the form.</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="live-agent-status" class="live-agent-box" style="margin-bottom:1rem;"></div>
+
+            <form id="call-form" novalidate>
+              <div class="section">
+                <div class="section-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                  Patient information
+                </div>
+                <div class="grid">
+                  <div class="field">
+                    <label for="first_name">First name <span class="req">*</span></label>
+                    <input id="first_name" name="first_name" autocomplete="given-name" placeholder="Enter first name" required />
+                  </div>
+                  <div class="field">
+                    <label for="last_name">Last name <span class="req">*</span></label>
+                    <input id="last_name" name="last_name" autocomplete="family-name" placeholder="Enter last name" required />
+                  </div>
+                </div>
+              </div>
+
+              <div class="section">
+                <div class="section-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.83.29 1.7.5 2.6.62A2 2 0 0 1 22 16.92z"/>
+                  </svg>
+                  Contact information
+                </div>
+                <div class="grid">
+                  <div class="field full">
+                    <label for="phone_local">Patient phone <span class="req">*</span></label>
+                    <div class="phone-row">
+                      <div class="cc-picker" data-cc-picker data-input-id="phone_cc" data-value="+1"></div>
+                      <input id="phone_local" name="phone_local" inputmode="tel" autocomplete="tel-national" placeholder="(206) 555-0100" required />
+                    </div>
+                    <div class="hint">Enter a mobile number where we can reach them.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-cancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit">Start call</button>
+              </div>
+            </form>
+
+            <div id="banner" class="banner" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="view-live-agent" class="panel">
+          <div class="card">
+            <h1>Live agent</h1>
+            <p class="lede">
+              Who should take the call when someone asks for a live person?
+            </p>
+
+            <form id="live-agent-form" novalidate>
+              <div class="section" style="border-top:0;padding-top:0;margin-top:0;">
+                <div class="section-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                  Agent details
+                </div>
+                <div class="grid">
+                  <div class="field">
+                    <label for="la_name">Name <span class="req">*</span></label>
+                    <input id="la_name" name="la_name" autocomplete="name" placeholder="Full name" required />
+                  </div>
+                  <div class="field">
+                    <label for="la_title">Title</label>
+                    <input id="la_title" name="la_title" placeholder="Enrollment specialist" />
+                  </div>
+                  <div class="field full">
+                    <label for="la_phone_local">Phone <span class="req">*</span></label>
+                    <div class="phone-row">
+                      <div class="cc-picker" data-cc-picker data-input-id="la_phone_cc" data-value="+1"></div>
+                      <input id="la_phone_local" name="la_phone_local" inputmode="tel" autocomplete="tel-national" placeholder="Phone number" required />
+                    </div>
+                    <div class="hint">Calls are forwarded to this number.</div>
+                  </div>
+                  <div class="field full">
+                    <label for="la_hours">Hours</label>
+                    <input id="la_hours" name="la_hours" placeholder="Mon-Fri 9:00 AM - 5:00 PM PT" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-la-clear">Clear</button>
+                <button type="submit" class="btn btn-primary" id="btn-la-save">Save</button>
+              </div>
+            </form>
+            <div id="la-banner" class="banner" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="view-calls" class="panel">
+          <div class="card">
+            <div class="panel-head">
+              <div>
+                <h1>Calls</h1>
+                <p class="lede">Recent calls from this session.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-calls">
+                Clear
+              </button>
+            </div>
+            <div id="calls-empty" class="empty">No calls yet.</div>
+            <div id="calls-table-wrap" class="calls-table-wrap" style="display:none;">
+              <table class="calls-table" aria-label="Call log">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Date and time</th>
+                  </tr>
+                </thead>
+                <tbody id="calls-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const CALLS_KEY = "wt_ai_guide_calls_v1";
+      const LIVE_AGENT_KEY = "wt_ai_guide_live_agent_v1";
+      const ORG_NAME = "{{ org_name|default:'Medicaid Assist'|escapejs }}";
+      const COUNTRY_CODES = [
+        { value: "+1", flag: "🇺🇸", name: "United States", dial: "+1" },
+        { value: "+91", flag: "🇮🇳", name: "India", dial: "+91" },
+      ];
+
+      let calls = [];
+      try {
+        calls = JSON.parse(sessionStorage.getItem(CALLS_KEY) || "[]");
+        if (!Array.isArray(calls)) calls = [];
+      } catch (_) {
+        calls = [];
+      }
+
+      function loadLiveAgent() {
+        try {
+          const raw = localStorage.getItem(LIVE_AGENT_KEY);
+          if (!raw) return null;
+          const data = JSON.parse(raw);
+          if (!data || typeof data !== "object") return null;
+          return data;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveLiveAgent(data) {
+        localStorage.setItem(LIVE_AGENT_KEY, JSON.stringify(data));
+      }
+
+      function clearLiveAgent() {
+        localStorage.removeItem(LIVE_AGENT_KEY);
+      }
+
+      function countryByValue(value) {
+        return COUNTRY_CODES.find((c) => c.value === value) || COUNTRY_CODES[0];
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+      function escapeAttr(s) {
+        return escapeHtml(s).replace(/'/g, "&#39;");
+      }
+
+      function mountCcPicker(root, opts) {
+        if (!root) return null;
+        const options = opts || {};
+        const inputId = options.inputId || root.dataset.inputId || "";
+        let current = options.value || root.dataset.value || "+1";
+
+        root.innerHTML = "";
+        root.classList.add("cc-picker");
+        root.classList.remove("open");
+
+        const hidden = document.createElement("input");
+        hidden.type = "hidden";
+        if (inputId) hidden.id = inputId;
+        hidden.value = current;
+
+        const trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.className = "cc-trigger";
+        trigger.setAttribute("aria-label", "Country code");
+        trigger.setAttribute("aria-haspopup", "listbox");
+        trigger.setAttribute("aria-expanded", "false");
+
+        const menu = document.createElement("div");
+        menu.className = "cc-menu";
+        menu.setAttribute("role", "listbox");
+
+        function paintTrigger() {
+          const c = countryByValue(current);
+          trigger.innerHTML =
+            `<span class="cc-flag" aria-hidden="true">${c.flag}</span>` +
+            `<span class="cc-code">${escapeHtml(c.dial)}</span>` +
+            `<span class="cc-caret" aria-hidden="true"></span>`;
+        }
+
+        function paintMenu() {
+          menu.innerHTML = COUNTRY_CODES.map((c) => {
+            const selected = c.value === current ? "true" : "false";
+            return (
+              `<button type="button" class="cc-option" role="option" data-value="${escapeAttr(c.value)}" aria-selected="${selected}">` +
+              `<span class="cc-flag" aria-hidden="true">${c.flag}</span>` +
+              `<span class="cc-name">${escapeHtml(c.name)}</span>` +
+              `<span class="cc-dial">${escapeHtml(c.dial)}</span>` +
+              `</button>`
+            );
+          }).join("");
+          menu.querySelectorAll(".cc-option").forEach((btn) => {
+            btn.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              current = btn.getAttribute("data-value") || "+1";
+              hidden.value = current;
+              root.dataset.value = current;
+              paintTrigger();
+              paintMenu();
+              close();
+              hidden.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+          });
+        }
+
+        function open() {
+          document.querySelectorAll(".cc-picker.open").forEach((el) => {
+            if (el !== root) el.classList.remove("open");
+          });
+          root.classList.add("open");
+          trigger.setAttribute("aria-expanded", "true");
+        }
+        function close() {
+          root.classList.remove("open");
+          trigger.setAttribute("aria-expanded", "false");
+        }
+
+        trigger.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (root.classList.contains("open")) close();
+          else open();
+        });
+
+        paintTrigger();
+        paintMenu();
+        root.appendChild(hidden);
+        root.appendChild(trigger);
+        root.appendChild(menu);
+        return hidden;
+      }
+
+      function initCcPickers() {
+        document.querySelectorAll("[data-cc-picker]").forEach((el) => {
+          mountCcPicker(el, {
+            inputId: el.dataset.inputId,
+            value: el.dataset.value || "+1",
+          });
+        });
+      }
+
+      function digitsOnly(value) {
+        return String(value || "").replace(/\D/g, "");
+      }
+
+      function buildE164From(ccId, localId) {
+        const ccEl = document.getElementById(ccId);
+        const localEl = document.getElementById(localId);
+        const cc = (ccEl && ccEl.value) || "+1";
+        const local = digitsOnly(localEl && localEl.value);
+        if (!local) return "";
+        if (local.length >= 10 && (local.startsWith("1") || local.startsWith("91"))) {
+          return "+" + local;
+        }
+        return cc + local;
+      }
+
+      function buildE164() {
+        return buildE164From("phone_cc", "phone_local");
+      }
+
+      const form = document.getElementById("call-form");
+      const banner = document.getElementById("banner");
+      const submitBtn = document.getElementById("btn-submit");
+      const laForm = document.getElementById("live-agent-form");
+      const laBanner = document.getElementById("la-banner");
+
+      function setBanner(kind, html) {
+        banner.className = "banner show " + kind;
+        banner.innerHTML = html;
+      }
+      function clearBanner() {
+        banner.className = "banner";
+        banner.innerHTML = "";
+      }
+      function setLaBanner(kind, html) {
+        laBanner.className = "banner show " + kind;
+        laBanner.innerHTML = html;
+      }
+      function clearLaBanner() {
+        laBanner.className = "banner";
+        laBanner.innerHTML = "";
+      }
+
+      function splitPhoneForUi(e164) {
+        const digits = digitsOnly(e164);
+        if (digits.startsWith("91") && digits.length >= 12) {
+          return { cc: "+91", local: digits.slice(2) };
+        }
+        if (digits.startsWith("1") && digits.length >= 11) {
+          return { cc: "+1", local: digits.slice(1) };
+        }
+        if (digits.length === 10) {
+          return { cc: "+1", local: digits };
+        }
+        return { cc: "+1", local: digits };
+      }
+
+      function fillLiveAgentForm(data) {
+        const agent = data || {};
+        document.getElementById("la_name").value = agent.name || "";
+        document.getElementById("la_title").value = agent.title || "";
+        document.getElementById("la_hours").value = agent.hours || "";
+        const parts = splitPhoneForUi(agent.phone || "");
+        const picker = document.querySelector('[data-input-id="la_phone_cc"]');
+        if (picker) {
+          picker.dataset.value = parts.cc;
+          mountCcPicker(picker, { inputId: "la_phone_cc", value: parts.cc });
+        }
+        document.getElementById("la_phone_local").value = parts.local || "";
+      }
+
+      function renderLiveAgentStatus() {
+        const box = document.getElementById("live-agent-status");
+        if (!box) return;
+        const agent = loadLiveAgent();
+        const ready =
+          agent &&
+          String(agent.name || "").trim() &&
+          digitsOnly(agent.phone || "").length >= 10;
+        if (!ready) {
+          box.innerHTML =
+            `<div class="agent-name">Add a live agent</div>` +
+            `<div class="agent-title">Needed before you start a call</div>` +
+            `<div class="live-meta">Go to <strong>Live agent</strong> and save their name and phone.</div>`;
+          return;
+        }
+        box.innerHTML =
+          `<div class="agent-name">${escapeHtml(agent.name)}</div>` +
+          `<div class="agent-title">${escapeHtml(agent.title || "Live agent")} · ${escapeHtml(ORG_NAME)}</div>` +
+          `<div class="live-meta">` +
+          `<div><span class="label">Phone</span> ${escapeHtml(agent.phone)}</div>` +
+          (agent.hours
+            ? `<div><span class="label">Hours</span> ${escapeHtml(agent.hours)}</div>`
+            : "") +
+          `</div>`;
+      }
+
+      function showView(name) {
+        document.querySelectorAll(".panel").forEach((el) => {
+          el.classList.toggle("active", el.id === "view-" + name);
+        });
+        document.querySelectorAll(".nav button").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.view === name);
+        });
+        if (name === "calls") renderCalls();
+        if (name === "live-agent") fillLiveAgentForm(loadLiveAgent());
+        if (name === "start") renderLiveAgentStatus();
+      }
+
+      document.querySelectorAll(".nav button").forEach((btn) => {
+        btn.addEventListener("click", () => showView(btn.dataset.view));
+      });
+
+      function formatCallDateTime(value) {
+        const d = value instanceof Date ? value : new Date(value);
+        if (Number.isNaN(d.getTime())) return "—";
+        const months = [
+          "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ];
+        const dd = String(d.getDate()).padStart(2, "0");
+        const mon = months[d.getMonth()];
+        const yy = String(d.getFullYear()).slice(-2);
+        let hours = d.getHours();
+        const minutes = String(d.getMinutes()).padStart(2, "0");
+        const ampm = hours >= 12 ? "PM" : "AM";
+        hours = hours % 12;
+        if (hours === 0) hours = 12;
+        const hh = String(hours).padStart(2, "0");
+        return `${dd} ${mon} ${yy}, ${hh}:${minutes} ${ampm}`;
+      }
+
+      function statusClass(label) {
+        const key = String(label || "").trim().toLowerCase();
+        if (key.includes("fail") || key.includes("error")) return "failed";
+        if (key.includes("success") || key.includes("ended") || key.includes("complete")) {
+          return "successful";
+        }
+        return "in-progress";
+      }
+
+      function persistCalls() {
+        sessionStorage.setItem(CALLS_KEY, JSON.stringify(calls.slice(-100)));
+      }
+
+      function renderCalls() {
+        const empty = document.getElementById("calls-empty");
+        const wrap = document.getElementById("calls-table-wrap");
+        const list = document.getElementById("calls-list");
+        const clearBtn = document.getElementById("btn-clear-calls");
+        list.innerHTML = "";
+        clearBtn.disabled = !calls.length;
+        if (!calls.length) {
+          empty.style.display = "block";
+          wrap.style.display = "none";
+          return;
+        }
+        empty.style.display = "none";
+        wrap.style.display = "block";
+        calls.slice().reverse().forEach((c) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            `<td class="name-cell">${escapeHtml(c.name || "Patient")}</td>` +
+            `<td>${escapeHtml(c.phone || "")}</td>` +
+            `<td><span class="call-status ${statusClass(c.status)}">${escapeHtml(c.status || "In progress")}</span></td>` +
+            `<td class="time-cell">${escapeHtml(c.when || "—")}</td>`;
+          list.appendChild(tr);
+        });
+      }
+
+      document.getElementById("btn-clear-calls").addEventListener("click", () => {
+        if (!calls.length) return;
+        if (!window.confirm("Clear the call log for this session?")) return;
+        calls = [];
+        sessionStorage.removeItem(CALLS_KEY);
+        renderCalls();
+      });
+
+      document.getElementById("btn-cancel").addEventListener("click", () => {
+        form.reset();
+        const picker = document.querySelector("[data-cc-picker]");
+        if (picker) {
+          picker.dataset.value = "+1";
+          mountCcPicker(picker, { inputId: "phone_cc", value: "+1" });
+        }
+        clearBanner();
+      });
+
+      laForm.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const name = document.getElementById("la_name").value.trim();
+        const title = document.getElementById("la_title").value.trim();
+        const hours = document.getElementById("la_hours").value.trim();
+        const phone = buildE164From("la_phone_cc", "la_phone_local");
+        if (!name) {
+          setLaBanner("err", "Agent name is required.");
+          return;
+        }
+        if (digitsOnly(phone).length < 10) {
+          setLaBanner("err", "Enter a valid agent phone number (at least 10 digits).");
+          return;
+        }
+        saveLiveAgent({ name, title, hours, phone });
+        setLaBanner(
+          "ok",
+          `Saved <strong>${escapeHtml(name)}</strong> at ${escapeHtml(phone)}.`
+        );
+        renderLiveAgentStatus();
+      });
+
+      document.getElementById("btn-la-clear").addEventListener("click", () => {
+        clearLiveAgent();
+        fillLiveAgentForm({});
+        clearLaBanner();
+        renderLiveAgentStatus();
+        setLaBanner("info", "Cleared. Add a live agent before starting a call.");
+      });
+
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const first = document.getElementById("first_name").value.trim();
+        const last = document.getElementById("last_name").value.trim();
+        const phone = buildE164();
+        const name = (first + " " + last).replace(/\s+/g, " ").trim();
+        const agent = loadLiveAgent() || {};
+
+        if (!first || !last) {
+          setBanner("err", "First name and last name are required.");
+          return;
+        }
+        if (digitsOnly(phone).length < 10) {
+          setBanner("err", "Enter a valid patient phone number (at least 10 digits).");
+          return;
+        }
+        if (!String(agent.name || "").trim() || digitsOnly(agent.phone || "").length < 10) {
+          setBanner(
+            "err",
+            "Please add a live agent first (name and phone)."
+          );
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Calling…";
+        setBanner("info", "Placing call…");
+
+        try {
+          const res = await fetch("/api/form-filler/outbound/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+              phone_number: phone,
+              name: name,
+              live_agent_name: agent.name || "",
+              live_agent_phone: agent.phone || "",
+              live_agent_title: agent.title || "",
+              live_agent_hours: agent.hours || "",
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (res.ok && data.status === "success") {
+            const result = data.result || {};
+            const callId = result.call_id || "";
+            const callStatus = result.status || "registered";
+            setBanner(
+              "ok",
+              `Calling <strong>${escapeHtml(name)}</strong> now.`
+            );
+            const now = new Date();
+            calls.push({
+              name: name,
+              phone: phone,
+              call_id: callId,
+              when_iso: now.toISOString(),
+              when: formatCallDateTime(now),
+              status: callStatus === "registered" ? "In progress" : (callStatus || "In progress"),
+            });
+            persistCalls();
+          } else {
+            const message =
+              data.message ||
+              (data.errors && typeof data.errors === "string" ? data.errors : null) ||
+              data.detail ||
+              "Could not place the call.";
+            setBanner("err", escapeHtml(typeof message === "string" ? message : "Could not place the call."));
+          }
+        } catch (_) {
+          setBanner("err", "Could not start the call. Please try again.");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Start call";
+        }
+      });
+
+      document.addEventListener("click", (ev) => {
+        document.querySelectorAll(".cc-picker.open").forEach((picker) => {
+          if (!picker.contains(ev.target)) picker.classList.remove("open");
+        });
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Escape") return;
+        document.querySelectorAll(".cc-picker.open").forEach((picker) => {
+          picker.classList.remove("open");
+        });
+      });
+
+      initCcPickers();
+      fillLiveAgentForm(loadLiveAgent());
+      renderLiveAgentStatus();
+      renderCalls();
+    })();
+  </script>
+</body>
+</html>
