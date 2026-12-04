@@ -528,6 +528,103 @@
       color: var(--muted);
       padding: 2rem 1rem;
     }
+    .mode-toggle {
+      display: inline-flex;
+      padding: 0.2rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #f5f8fc;
+      gap: 0.15rem;
+    }
+    .mode-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 0.55rem 1rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .mode-toggle button.active {
+      background: var(--white);
+      color: var(--navy);
+      box-shadow: 0 2px 8px rgba(15, 40, 80, 0.1);
+    }
+    .mode-panel { display: none; }
+    .mode-panel.active { display: block; }
+    .bulk-upload-box {
+      border: 1px dashed var(--blue-mid);
+      background: linear-gradient(180deg, #f7fbff 0%, #ffffff 100%);
+      border-radius: 12px;
+      padding: 0.95rem 1rem;
+      display: grid;
+      gap: 0.75rem;
+    }
+    .bulk-upload-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: center;
+    }
+    .bulk-upload-row input[type="file"] {
+      flex: 1 1 220px;
+      min-width: 0;
+      font-size: 0.86rem;
+    }
+    .bulk-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.45;
+      display: none;
+    }
+    .bulk-meta.show { display: block; }
+    .bulk-meta strong { color: var(--ink); font-weight: 700; }
+    .bulk-table-wrap {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: auto;
+      max-height: 320px;
+    }
+    table.bulk-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    table.bulk-table th,
+    table.bulk-table td {
+      padding: 0.65rem 0.8rem;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      vertical-align: middle;
+    }
+    table.bulk-table th {
+      background: #f7fafc;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    table.bulk-table tbody tr:last-child > td { border-bottom: 0; }
+    table.bulk-table tr.is-invalid { background: #fff7f6; }
+    .bulk-status {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .bulk-status.ok { background: #eaf7ef; color: var(--ok); }
+    .bulk-status.bad { background: #fef3f2; color: var(--danger); }
+    .bulk-status.calling { background: #fff8eb; color: #8a5a00; }
+    .bulk-status.called { background: #eaf7ef; color: var(--ok); }
+    .bulk-status.failed { background: #fef3f2; color: var(--danger); }
     .calls-table-wrap {
       overflow: auto;
       border: 1px solid var(--line);
@@ -691,22 +788,95 @@
             </div>
 
             <form id="call-form" novalidate>
-              <div class="section">
-                <div class="section-title">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                    <circle cx="12" cy="7" r="4"/>
-                  </svg>
-                  Patient information
+              <div class="section" style="border-top:0;padding-top:0;margin-top:0;">
+                <div class="section-title">How do you want to add patients?</div>
+                <div class="mode-toggle" role="tablist" aria-label="Patient entry mode">
+                  <button type="button" id="mode-upload-btn" class="active" data-mode="upload" aria-selected="true">Upload file</button>
+                  <button type="button" id="mode-single-btn" data-mode="single" aria-selected="false">Add patient</button>
                 </div>
-                <div class="grid">
-                  <div class="field">
-                    <label for="first_name">First name <span class="req">*</span></label>
-                    <input id="first_name" name="first_name" autocomplete="given-name" placeholder="Enter first name" required />
+              </div>
+
+              <div id="mode-upload" class="mode-panel active">
+                <div class="section">
+                  <div class="section-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <path d="M14 2v6h6"/>
+                      <path d="M8 13h8M8 17h5"/>
+                    </svg>
+                    Upload file
                   </div>
-                  <div class="field">
-                    <label for="last_name">Last name <span class="req">*</span></label>
-                    <input id="last_name" name="last_name" autocomplete="family-name" placeholder="Enter last name" required />
+                  <div class="bulk-upload-box">
+                    <div class="bulk-upload-row">
+                      <input
+                        id="bulk_file"
+                        type="file"
+                        accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                      />
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-upload">Upload</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-clear" disabled>Clear</button>
+                    </div>
+                    <div class="bulk-meta" id="bulk-meta"></div>
+                    <div id="bulk-table-wrap" class="bulk-table-wrap" style="display:none;">
+                      <table class="bulk-table" aria-label="Uploaded patients">
+                        <thead>
+                          <tr>
+                            <th>#</th>
+                            <th>First name</th>
+                            <th>Last name</th>
+                            <th>DOB</th>
+                            <th>Phone</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody id="bulk-list"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="mode-single" class="mode-panel">
+                <div class="section">
+                  <div class="section-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                      <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                    Patient information
+                  </div>
+                  <div class="grid">
+                    <div class="field">
+                      <label for="first_name">First name <span class="req">*</span></label>
+                      <input id="first_name" name="first_name" autocomplete="given-name" placeholder="Enter first name" />
+                    </div>
+                    <div class="field">
+                      <label for="last_name">Last name</label>
+                      <input id="last_name" name="last_name" autocomplete="family-name" placeholder="Optional" />
+                    </div>
+                    <div class="field">
+                      <label for="date_of_birth">Date of birth <span class="req">*</span></label>
+                      <input id="date_of_birth" name="date_of_birth" type="date" required />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="section">
+                  <div class="section-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.83.29 1.7.5 2.6.62A2 2 0 0 1 22 16.92z"/>
+                    </svg>
+                    Contact information
+                  </div>
+                  <div class="grid">
+                    <div class="field full">
+                      <label for="phone_local">Patient phone <span class="req">*</span></label>
+                      <div class="phone-row">
+                        <div class="cc-picker" data-cc-picker data-input-id="phone_cc" data-value="+1"></div>
+                        <input id="phone_local" name="phone_local" inputmode="tel" autocomplete="tel-national" placeholder="(206) 555-0100" />
+                      </div>
+                      <div class="hint">Enter a mobile number where we can reach them.</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -714,19 +884,14 @@
               <div class="section">
                 <div class="section-title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.83.29 1.7.5 2.6.62A2 2 0 0 1 22 16.92z"/>
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
                   </svg>
-                  Contact information
+                  Live agent
                 </div>
                 <div class="grid">
-                  <div class="field full">
-                    <label for="phone_local">Patient phone <span class="req">*</span></label>
-                    <div class="phone-row">
-                      <div class="cc-picker" data-cc-picker data-input-id="phone_cc" data-value="+1"></div>
-                      <input id="phone_local" name="phone_local" inputmode="tel" autocomplete="tel-national" placeholder="(206) 555-0100" required />
-                    </div>
-                    <div class="hint">Enter a mobile number where we can reach them.</div>
-                  </div>
                   <div class="field full">
                     <label for="live_agent_select">Live agent for transfer <span class="req">*</span></label>
                     <select id="live_agent_select" name="live_agent_select" required></select>
@@ -737,7 +902,8 @@
 
               <div class="actions">
                 <button type="button" class="btn btn-secondary" id="btn-cancel">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="btn-submit">Start call</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit" style="display:none;">Start call</button>
+                <button type="button" class="btn btn-primary" id="btn-bulk-call" style="display:none;" disabled>Call</button>
               </div>
             </form>
 
@@ -1078,6 +1244,159 @@
         return { cc: "+1", local: digits };
       }
 
+      let bulkRows = [];
+      let entryMode = "upload";
+
+      function errorLabel(errors) {
+        const map = {
+          missing_first_name: "Missing name",
+          missing_dob: "Missing DOB",
+          invalid_dob: "Invalid DOB",
+          missing_phone: "Missing phone",
+          invalid_phone: "Invalid phone",
+        };
+        return (errors || []).map((e) => map[e] || e).join(", ") || "Invalid";
+      }
+
+      function rowStatusHtml(row) {
+        if (row.call_state === "calling") {
+          return `<span class="bulk-status calling">Calling…</span>`;
+        }
+        if (row.call_state === "called") {
+          return `<span class="bulk-status called">Called</span>`;
+        }
+        if (row.call_state === "failed") {
+          return `<span class="bulk-status failed">Failed</span>`;
+        }
+        if (row.ok) {
+          return `<span class="bulk-status ok">Ready</span>`;
+        }
+        return `<span class="bulk-status bad" title="${escapeAttr(errorLabel(row.errors))}">${escapeHtml(errorLabel(row.errors))}</span>`;
+      }
+
+      function updateModeButtons() {
+        const uploadBtn = document.getElementById("mode-upload-btn");
+        const singleBtn = document.getElementById("mode-single-btn");
+        const uploadPanel = document.getElementById("mode-upload");
+        const singlePanel = document.getElementById("mode-single");
+        const submitBtnEl = document.getElementById("btn-submit");
+        const bulkCallBtn = document.getElementById("btn-bulk-call");
+        const isUpload = entryMode === "upload";
+
+        uploadBtn.classList.toggle("active", isUpload);
+        singleBtn.classList.toggle("active", !isUpload);
+        uploadBtn.setAttribute("aria-selected", isUpload ? "true" : "false");
+        singleBtn.setAttribute("aria-selected", isUpload ? "false" : "true");
+        uploadPanel.classList.toggle("active", isUpload);
+        singlePanel.classList.toggle("active", !isUpload);
+
+        submitBtnEl.style.display = isUpload ? "none" : "";
+        bulkCallBtn.style.display = isUpload ? "" : "none";
+        syncBulkCallButton();
+      }
+
+      function syncBulkCallButton() {
+        const bulkCallBtn = document.getElementById("btn-bulk-call");
+        const ready = bulkRows.filter((r) => r.ok).length;
+        bulkCallBtn.disabled = entryMode !== "upload" || ready === 0;
+        bulkCallBtn.textContent = ready > 0 ? `Call (${ready})` : "Call";
+      }
+
+      function renderBulkList() {
+        const wrap = document.getElementById("bulk-table-wrap");
+        const list = document.getElementById("bulk-list");
+        const clearBtn = document.getElementById("btn-bulk-clear");
+        const meta = document.getElementById("bulk-meta");
+        clearBtn.disabled = !bulkRows.length;
+        list.innerHTML = "";
+        if (!bulkRows.length) {
+          wrap.style.display = "none";
+          meta.classList.remove("show");
+          meta.innerHTML = "";
+          syncBulkCallButton();
+          return;
+        }
+        const valid = bulkRows.filter((r) => r.ok).length;
+        const invalid = bulkRows.length - valid;
+        meta.classList.add("show");
+        meta.innerHTML =
+          `<strong>${bulkRows.length}</strong> patient(s) — ` +
+          `<strong>${valid}</strong> ready` +
+          (invalid ? `, <strong>${invalid}</strong> skipped` : "");
+        wrap.style.display = "block";
+        bulkRows.forEach((row, idx) => {
+          const tr = document.createElement("tr");
+          if (!row.ok) tr.classList.add("is-invalid");
+          tr.innerHTML =
+            `<td>${escapeHtml(String(row.row || idx + 1))}</td>` +
+            `<td>${escapeHtml(row.first_name || "—")}</td>` +
+            `<td>${escapeHtml(row.last_name || "—")}</td>` +
+            `<td>${escapeHtml(row.date_of_birth || "—")}</td>` +
+            `<td>${escapeHtml(row.phone || row.phone_raw || "—")}</td>` +
+            `<td>${rowStatusHtml(row)}</td>`;
+          list.appendChild(tr);
+        });
+        syncBulkCallButton();
+      }
+
+      async function placeOutboundCall({ name, phone, date_of_birth, quiet = false }) {
+        const selectedId = document.getElementById("live_agent_select").value;
+        const agent = getLiveAgentById(selectedId) || getDefaultLiveAgent() || {};
+        if (!String(agent.name || "").trim() || digitsOnly(agent.phone || "").length < 10) {
+          if (!quiet) setBanner("err", "Please add a live agent first (name and phone).");
+          return null;
+        }
+        if (!String(date_of_birth || "").trim()) {
+          if (!quiet) setBanner("err", "Date of birth is required.");
+          return null;
+        }
+        const res = await fetch("/api/form-filler/outbound/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            phone_number: phone,
+            name: name,
+            date_of_birth: date_of_birth,
+            live_agent_name: agent.name || "",
+            live_agent_phone: agent.phone || "",
+            live_agent_title: agent.title || "",
+            live_agent_hours: agent.hours || "",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.status === "failed") {
+          const msg =
+            (typeof data.message === "string" && data.message) ||
+            (typeof data.errors === "string" && data.errors) ||
+            (data.result && data.result.error) ||
+            "Failed to place call.";
+          if (!quiet) setBanner("err", escapeHtml(msg));
+          return null;
+        }
+        const result = data.result || data;
+        const callId = result.call_id || "";
+        const callStatus = result.status || "registered";
+        const now = new Date();
+        calls.push({
+          call_id: callId,
+          name: name || "Patient",
+          phone: phone,
+          when_iso: now.toISOString(),
+          when: formatCallDateTime(now),
+          status: callStatus === "registered" ? "In progress" : (callStatus || "In progress"),
+        });
+        persistCalls();
+        renderCalls(false);
+        ensureCallStatusPolling();
+        if (!quiet) {
+          setBanner(
+            "ok",
+            `Calling <strong>${escapeHtml(name || "patient")}</strong> at ${escapeHtml(phone)}.`
+          );
+        }
+        return result;
+      }
+
       function fillLiveAgentForm(data) {
         const agent = data || {};
         document.getElementById("la_edit_id").value = agent.id || "";
@@ -1348,12 +1667,132 @@
 
       document.getElementById("btn-cancel").addEventListener("click", () => {
         form.reset();
-        const picker = document.querySelector("[data-cc-picker]");
+        const picker = document.querySelector('[data-cc-picker][data-input-id="phone_cc"]');
         if (picker) {
           picker.dataset.value = "+1";
           mountCcPicker(picker, { inputId: "phone_cc", value: "+1" });
         }
         clearBanner();
+      });
+
+      document.getElementById("mode-upload-btn").addEventListener("click", () => {
+        entryMode = "upload";
+        updateModeButtons();
+        clearBanner();
+      });
+      document.getElementById("mode-single-btn").addEventListener("click", () => {
+        entryMode = "single";
+        updateModeButtons();
+        clearBanner();
+      });
+
+      document.getElementById("btn-bulk-clear").addEventListener("click", () => {
+        bulkRows = [];
+        document.getElementById("bulk_file").value = "";
+        renderBulkList();
+        clearBanner();
+      });
+
+      document.getElementById("btn-bulk-upload").addEventListener("click", async () => {
+        const input = document.getElementById("bulk_file");
+        const file = input.files && input.files[0];
+        if (!file) {
+          setBanner("err", "Choose an .xlsx or .csv file first.");
+          return;
+        }
+        const btn = document.getElementById("btn-bulk-upload");
+        btn.disabled = true;
+        btn.textContent = "Uploading…";
+        setBanner("info", "Reading spreadsheet…");
+        try {
+          const body = new FormData();
+          body.append("file", file);
+          const res = await fetch("/api/form-filler/bulk-upload/", {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.status === "failed") {
+            const msg =
+              (typeof data.message === "string" && data.message) ||
+              (typeof data.errors === "string" && data.errors) ||
+              "Could not parse the spreadsheet.";
+            setBanner("err", escapeHtml(msg));
+            bulkRows = [];
+            renderBulkList();
+            return;
+          }
+          const result = data.result || data;
+          bulkRows = (Array.isArray(result.rows) ? result.rows : []).map((row) => ({
+            ...row,
+            call_state: "",
+          }));
+          renderBulkList();
+          setBanner(
+            "ok",
+            `Loaded <strong>${escapeHtml(String(result.valid_count || 0))}</strong> ready patient(s).`
+          );
+        } catch (err) {
+          setBanner("err", "Upload failed. Check the server and try again.");
+          bulkRows = [];
+          renderBulkList();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Upload";
+        }
+      });
+
+      document.getElementById("btn-bulk-call").addEventListener("click", async () => {
+        const ready = bulkRows.filter((r) => r.ok);
+        if (!ready.length) {
+          setBanner("err", "Upload a file with at least one ready patient first.");
+          return;
+        }
+        const selectedId = document.getElementById("live_agent_select").value;
+        const agent = getLiveAgentById(selectedId) || getDefaultLiveAgent() || {};
+        if (!String(agent.name || "").trim() || digitsOnly(agent.phone || "").length < 10) {
+          setBanner("err", "Please add a live agent first (name and phone).");
+          return;
+        }
+        const bulkCallBtn = document.getElementById("btn-bulk-call");
+        bulkCallBtn.disabled = true;
+        let okCount = 0;
+        let failCount = 0;
+        setBanner("info", `Calling ${ready.length} patient(s)…`);
+        for (const row of bulkRows) {
+          if (!row.ok) continue;
+          row.call_state = "calling";
+          renderBulkList();
+          bulkCallBtn.disabled = true;
+          bulkCallBtn.textContent = "Calling…";
+          try {
+            const result = await placeOutboundCall({
+              name: row.name || row.first_name,
+              phone: row.phone,
+              date_of_birth: row.date_of_birth,
+              quiet: true,
+            });
+            if (result) {
+              row.call_state = "called";
+              okCount += 1;
+            } else {
+              row.call_state = "failed";
+              failCount += 1;
+            }
+          } catch (_) {
+            row.call_state = "failed";
+            failCount += 1;
+          }
+          renderBulkList();
+        }
+        setBanner(
+          failCount ? "err" : "ok",
+          `Finished bulk dial — <strong>${okCount}</strong> started` +
+            (failCount ? `, <strong>${failCount}</strong> failed` : "") +
+            "."
+        );
+        syncBulkCallButton();
       });
 
       laForm.addEventListener("submit", (ev) => {
@@ -1408,75 +1847,35 @@
 
       form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
+        if (entryMode !== "single") {
+          document.getElementById("btn-bulk-call").click();
+          return;
+        }
         const first = document.getElementById("first_name").value.trim();
         const last = document.getElementById("last_name").value.trim();
+        const dob = document.getElementById("date_of_birth").value.trim();
         const phone = buildE164();
-        const name = (first + " " + last).replace(/\s+/g, " ").trim();
-        const selectedId = document.getElementById("live_agent_select").value;
-        const agent = getLiveAgentById(selectedId) || getDefaultLiveAgent() || {};
+        // Script uses full name when last is present; otherwise first name only.
+        const name = last ? `${first} ${last}`.replace(/\s+/g, " ").trim() : first;
 
-        if (!first || !last) {
-          setBanner("err", "First name and last name are required.");
+        if (!first) {
+          setBanner("err", "First name is required.");
+          return;
+        }
+        if (!dob) {
+          setBanner("err", "Date of birth is required.");
           return;
         }
         if (digitsOnly(phone).length < 10) {
           setBanner("err", "Enter a valid patient phone number (at least 10 digits).");
           return;
         }
-        if (!String(agent.name || "").trim() || digitsOnly(agent.phone || "").length < 10) {
-          setBanner(
-            "err",
-            "Please add a live agent first (name and phone)."
-          );
-          return;
-        }
 
         submitBtn.disabled = true;
         submitBtn.textContent = "Calling…";
         setBanner("info", "Placing call…");
-
         try {
-          const res = await fetch("/api/form-filler/outbound/", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({
-              phone_number: phone,
-              name: name,
-              live_agent_name: agent.name || "",
-              live_agent_phone: agent.phone || "",
-              live_agent_title: agent.title || "",
-              live_agent_hours: agent.hours || "",
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-
-          if (res.ok && data.status === "success") {
-            const result = data.result || {};
-            const callId = result.call_id || "";
-            const callStatus = result.status || "registered";
-            setBanner(
-              "ok",
-              `Calling <strong>${escapeHtml(name)}</strong> now.`
-            );
-            const now = new Date();
-            calls.push({
-              name: name,
-              phone: phone,
-              call_id: callId,
-              when_iso: now.toISOString(),
-              when: formatCallDateTime(now),
-              status: callStatus === "registered" ? "In progress" : (callStatus || "In progress"),
-            });
-            persistCalls();
-            ensureCallStatusPolling();
-          } else {
-            const message =
-              data.message ||
-              (data.errors && typeof data.errors === "string" ? data.errors : null) ||
-              data.detail ||
-              "Could not place the call.";
-            setBanner("err", escapeHtml(typeof message === "string" ? message : "Could not place the call."));
-          }
+          await placeOutboundCall({ name, phone, date_of_birth: dob });
         } catch (_) {
           setBanner("err", "Could not start the call. Please try again.");
         } finally {
@@ -1500,6 +1899,8 @@
       initCcPickers();
       fillLiveAgentForm({});
       renderLiveAgentSelect("");
+      updateModeButtons();
+      renderBulkList();
       renderCalls(true);
       ensureCallStatusPolling();
     })();

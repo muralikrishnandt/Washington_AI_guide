@@ -1,6 +1,7 @@
 from django.urls import path
 
 from form_filler.views import (
+    FormFillerBulkUploadView,
     FormFillerCallStatusView,
     FormFillerReportsCallDetailView,
     FormFillerReportsCallsView,
@@ -16,6 +17,11 @@ urlpatterns = [
         "outbound/",
         PlaceFormFillerCallView.as_view(),
         name="form-filler-retell-outbound",
+    ),
+    path(
+        "bulk-upload/",
+        FormFillerBulkUploadView.as_view(),
+        name="form-filler-bulk-upload",
     ),
     path(
         "call-status/",

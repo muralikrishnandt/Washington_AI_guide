@@ -8,6 +8,9 @@ class PlaceFormFillerCallSerializer(serializers.Serializer):
     name = serializers.CharField(
         max_length=120, required=False, allow_blank=True, default=""
     )
+    date_of_birth = serializers.CharField(
+        max_length=32, required=True, allow_blank=False
+    )
     live_agent_name = serializers.CharField(
         max_length=120, required=False, allow_blank=True, default=""
     )

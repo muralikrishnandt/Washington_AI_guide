@@ -85,36 +85,196 @@ _AI_CONSENT_DECLINE_MARKERS = (
     "i'd rather not",
     "id rather not",
     "prefer a person",
+    "prefer the person",
+    "prefer real",
     "no ai",
     "don't want ai",
     "dont want ai",
+    "don't want to",
+    "dont want to",
+    "do not want to",
+    "i don't want",
+    "i dont want",
+    "i do not want",
+    "don't want an ai",
+    "dont want an ai",
+    "not with the ai",
+    "not with ai",
     "no thank you",
     "no thanks",
     "real person",
+    "real human",
+    "actual person",
     "live agent",
     "live person",
     "talk to someone",
     "talk to a person",
+    "talk to the real",
+    "speak to someone",
+    "speak to a person",
     "human",
     "connect me",
     "i want a person",
+    "want a real person",
+    "want the real person",
+    "want to talk to",
+    "want to speak to",
+    "rather talk to",
+    "rather speak to",
+    "get me a person",
+    "put me through",
+    "customer service",
+    "representative",
+)
+# "no problem" / "no worries" are soft YES — never treat as AI-consent decline.
+_AI_CONSENT_SOFT_YES_WITH_NO = (
+    "no problem",
+    "no problems",
+    "no worries",
+    "no worry",
+    "no issue",
+    "no issues",
+    "not a problem",
+    "no big deal",
 )
 _LIVE_AGENT_MARKERS = (
     "live agent",
     "live person",
     "real person",
+    "real human",
+    "actual person",
     "human agent",
     "human please",
     "transfer me",
     "talk to someone",
     "talk to a person",
+    "talk to the real",
     "speak to someone",
+    "speak to a person",
+    "want a real person",
+    "want the real person",
+    "want a person",
+    "want an agent",
+    "want a human",
+    "rather talk to",
+    "rather speak to",
+    "get me a person",
+    "put me through",
+    "customer service",
+    "representative",
     "option 1",
     "option one",
     "number 1",
     "number one",
     "connect me",
     "live help",
+)
+_S6_LIVE_CONFIRM_MARKERS = (
+    "connect you with a live agent now",
+    "do you want me to connect you with a live agent",
+    "just to confirm — do you want me to connect",
+    "just to confirm - do you want me to connect",
+    "want me to connect you with a live agent",
+)
+_AFFIRMATIVE_EXACT = frozenset(
+    {
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "ya",
+        "ok",
+        "okay",
+        "sure",
+        "fine",
+        "alright",
+        "all right",
+        "mm",
+        "mm hmm",
+        "mm-hmm",
+        "mhm",
+        "uh huh",
+        "uh-huh",
+        "please",
+        "yes please",
+        "yeah please",
+        "go ahead",
+        "proceed",
+        "do it",
+        "sounds good",
+        "that works",
+        "that's fine",
+        "thats fine",
+        "i do",
+        "i am",
+        "that's me",
+        "thats me",
+        "this is me",
+        "speaking",
+    }
+)
+_AFFIRMATIVE_PREFIXES = (
+    "yes ",
+    "yeah ",
+    "yep ",
+    "yup ",
+    "ok ",
+    "okay ",
+    "sure ",
+    "fine ",
+    "alright ",
+    "all right ",
+    "please ",
+    "go ahead",
+    "sounds good",
+    "that works",
+)
+_NEGATIVE_EXACT = frozenset(
+    {
+        "no",
+        "nope",
+        "nah",
+        "no thank you",
+        "no thanks",
+        "actually not",
+        "not really",
+        "not yet",
+        "never mind",
+        "nevermind",
+        "i don't",
+        "i dont",
+    }
+)
+_NEGATIVE_PREFIXES = (
+    "no ",
+    "nope ",
+    "nah ",
+    "not ",
+    "don't ",
+    "dont ",
+    "do not ",
+    "never ",
+)
+_HUMAN_HELP_VERBS = (
+    "talk",
+    "speak",
+    "want",
+    "prefer",
+    "connect",
+    "transfer",
+    "put me",
+    "get me",
+    "switch",
+    "give me",
+)
+_HUMAN_HELP_NOUNS = (
+    "person",
+    "human",
+    "agent",
+    "someone",
+    "representative",
+    "operator",
+    "live",
 )
 _OPTIONS_OFFERED_MARKERS = (
     "three ways we can do this",
@@ -545,14 +705,14 @@ def _send_washington_connection_link_sms_tool() -> Dict[str, Any]:
         name="send_washington_connection_link_sms",
         description=(
             "Text the Washington Connection link to this phone. "
-            "CRITICAL: Do NOT call this tool automatically. First ASK whether they "
-            "already have the link or want it by text message, then WAIT for their "
-            "answer. Call this tool ONLY when they clearly say they do not have the "
-            "link / want you to text it / need a resend because the text did not "
-            "arrive. If they already have the link, do NOT call this — tell them to "
-            "open it. Never call this in the same turn as the opening intro or the "
-            "link question. On success: say you texted it and help them open the "
-            "home page. Do not hang up. Do not call end_call while texting."
+            "Call when the patient clearly asks for the link / a text / "
+            "'send me the link' / says they do not have it — at ANY time in the "
+            "call, even before they choose a help option. Also call after you asked "
+            "S13 on the AI-guide path and they said they need a text, or for one "
+            "resend if the text did not arrive. "
+            "Do NOT call automatically at intro with no ask. Do NOT call in the same "
+            "turn as S13 before they answer. If they already have the link, do NOT "
+            "call — tell them to open it. On success: SAY EXACTLY S15. Do not hang up."
         ),
         execution_message=(
             "I'm texting the Washington Connection link to this phone now. "
@@ -734,6 +894,83 @@ def _live_transfer_gate_needs_retry(entries: List[Dict[str, Any]]) -> bool:
     return False
 
 
+def _is_negative(user_text: str, already_normalized: bool = False) -> bool:
+    """Broad no / decline detection (not limited to the single word 'no')."""
+    compact = user_text if already_normalized else _normalize_utterance(user_text)
+    if not compact:
+        return False
+    if any(s in compact for s in _AI_CONSENT_SOFT_YES_WITH_NO):
+        return False
+    if compact in _NEGATIVE_EXACT:
+        return True
+    if any(compact.startswith(p) for p in _NEGATIVE_PREFIXES):
+        return True
+    if any(
+        m in compact
+        for m in (
+            "not really",
+            "actually not",
+            "rather not",
+            "don't want",
+            "dont want",
+            "do not want",
+            "no thank",
+            "no thanks",
+        )
+    ):
+        return True
+    return False
+
+
+def _is_affirmative(user_text: str) -> bool:
+    """Broad yes / agreement detection for yes-no gates (S6, English, etc.)."""
+    compact = _normalize_utterance(user_text)
+    if not compact:
+        return False
+    # Prefer soft-yes phrases ("yeah no problem") over bare negatives.
+    if any(s in compact for s in _AI_CONSENT_SOFT_YES_WITH_NO):
+        return True
+    # "No, I want a person" is a decline, not a yes — even if other words appear.
+    if _is_negative(compact, already_normalized=True) and not compact.startswith(
+        _AFFIRMATIVE_PREFIXES
+    ):
+        return False
+    if compact in _AFFIRMATIVE_EXACT or compact in _AI_CONSENT_YES_PHRASES:
+        return True
+    if any(compact.startswith(p) for p in _AFFIRMATIVE_PREFIXES):
+        return True
+    return False
+
+
+def _wants_human_help(user_text: str) -> bool:
+    """True when wording asks for a real person / live agent (any common phrasing)."""
+    compact = _normalize_utterance(user_text)
+    if not compact:
+        return False
+    if any(m in compact for m in _LIVE_AGENT_MARKERS):
+        return True
+    if any(m in compact for m in _AI_CONSENT_DECLINE_MARKERS) and any(
+        n in compact for n in _HUMAN_HELP_NOUNS
+    ):
+        return True
+    has_verb = any(v in compact for v in _HUMAN_HELP_VERBS)
+    has_noun = any(n in compact for n in _HUMAN_HELP_NOUNS)
+    if has_verb and has_noun:
+        return True
+    if "not" in compact and "ai" in compact:
+        return True
+    if "instead of" in compact and "ai" in compact:
+        return True
+    return False
+
+
+def _s6_live_confirm_was_offered(agent_utterances: List[str]) -> bool:
+    blob = " ".join(_normalize_utterance(u) for u in agent_utterances if u)
+    if not blob:
+        return False
+    return any(m in blob for m in _S6_LIVE_CONFIRM_MARKERS)
+
+
 def _evaluate_live_agent_transfer_gate(
     entries: List[Dict[str, Any]],
 ) -> Tuple[bool, str, bool, bool, bool, bool]:
@@ -744,8 +981,12 @@ def _evaluate_live_agent_transfer_gate(
     live_ok = _is_live_agent_choice(user_text)
     consent_offered = _ai_consent_was_offered(agent_before)
     consent_declined = _is_ai_consent_decline(user_text)
-    approved = (consent_offered and consent_declined and not options_ok) or (
-        options_ok and live_ok
+    # Mid-call S6 "yes" / "sure" is enough — do not require repeating "live agent".
+    s6_yes = _s6_live_confirm_was_offered(agent_before) and _is_affirmative(user_text)
+    approved = (
+        (consent_offered and consent_declined and not options_ok)
+        or (options_ok and live_ok)
+        or s6_yes
     )
     return approved, user_text, options_ok, live_ok, consent_offered, consent_declined
 
@@ -768,34 +1009,10 @@ def _is_live_agent_choice(user_text: str) -> bool:
     compact = _normalize_utterance(user_text)
     if not compact:
         return False
-    if compact in _AI_CONSENT_YES_PHRASES:
-        return False
-    # Soft agreement variants that still contain no live markers.
-    soft_hints = (
-        "proceed",
-        "go ahead",
-        "continue",
-        "we can",
-        "ready",
-        "comfortable",
-    )
-    if any(h in compact for h in soft_hints) and not any(
-        m in compact for m in _LIVE_AGENT_MARKERS
-    ):
-        if not any(
-            m in compact
-            for m in (
-                "option 1",
-                "option one",
-                "number 1",
-                "number one",
-                "live",
-                "agent",
-                "human",
-                "transfer",
-                "person",
-            )
-        ):
+    # Bare yes/okay after options is NOT option 1 — they must show live-agent intent.
+    # (Mid-call S6 yes is handled separately in the transfer gate.)
+    if compact in _AI_CONSENT_YES_PHRASES or compact in _AFFIRMATIVE_EXACT:
+        if not _wants_human_help(compact):
             return False
     if compact in {
         "1",
@@ -807,9 +1024,13 @@ def _is_live_agent_choice(user_text: str) -> bool:
         "the first one",
         "first option",
         "first one",
+        "first",
+        "the first",
     }:
         return True
-    return any(marker in compact for marker in _LIVE_AGENT_MARKERS)
+    if compact.startswith(("first ", "the first ")):
+        return True
+    return _wants_human_help(compact)
 
 
 def _ai_consent_was_offered(agent_utterances: List[str]) -> bool:
@@ -824,19 +1045,21 @@ def _is_ai_consent_decline(user_text: str) -> bool:
     compact = _normalize_utterance(user_text)
     if not compact:
         return False
-    if compact in _AI_CONSENT_YES_PHRASES:
+    # Soft yeses that contain "no" (e.g. "yeah no problem") are NOT declines.
+    if any(s in compact for s in _AI_CONSENT_SOFT_YES_WITH_NO):
         return False
-    if compact in {
-        "no",
-        "nope",
-        "nah",
-        "no thank you",
-        "no thanks",
-        "actually not",
-        "not really",
-    }:
+    if compact in _AI_CONSENT_YES_PHRASES or (
+        _is_affirmative(compact) and not _wants_human_help(compact) and not _is_negative(compact)
+    ):
+        return False
+    if _is_negative(compact):
         return True
-    return any(m in compact for m in _AI_CONSENT_DECLINE_MARKERS)
+    if any(m in compact for m in _AI_CONSENT_DECLINE_MARKERS):
+        return True
+    # Any clear ask for a real person counts as declining the AI.
+    if _wants_human_help(compact):
+        return True
+    return False
 
 
 def _destination_phone_from_call(call_detail: Dict[str, Any], call: Dict[str, Any]) -> str:
@@ -891,6 +1114,11 @@ def _unlock_live_transfer(call_id: str, destination: str) -> Tuple[bool, str]:
     return True, ""
 
 
+_TRANSFER_ACK_LINE = (
+    "I'm transferring you to a live agent who will help you. Please stay on the line."
+)
+
+
 def _request_live_agent_transfer_tool() -> Dict[str, Any]:
     """Server-side gate — verifies transcript, then unlocks transfer destination."""
     public = _function_base_url()
@@ -899,22 +1127,22 @@ def _request_live_agent_transfer_tool() -> Dict[str, Any]:
         "type": "custom",
         "name": "request_live_agent_transfer",
         "description": (
-            "Required BEFORE transfer_to_live_agent. Allowed in these cases: "
-            "(1) AI-consent NO — caller declined continuing with the AI "
-            "(e.g. no / actually not / not really / real person) — transfer "
-            "IMMEDIATELY in the same turn as S7a; do NOT ask S6 confirm first; "
-            "(2) after the three help options were spoken AND they chose live "
-            "agent / option 1 / real person — no S6; transfer same turn; "
-            "(3) mid-call only: after S6 confirm yes. "
-            "NEVER call this after yes / okay / sure to AI consent — that yes only "
-            "unlocks the renewal check. "
-            "The server verifies the real transcript (not your arguments). "
+            "Required BEFORE transfer_to_live_agent. "
+            "FIRST say the transfer acknowledgment (S7/S7a) so the caller is not "
+            "left in silence, THEN call this tool in the same turn. "
+            "Allowed when: "
+            "(1) AI-consent NO — any decline / ask for a real person; "
+            "(2) after options they chose live agent / option 1 / real person; "
+            "(3) mid-call after S6 yes/sure/okay. "
+            "NEVER call this after yes to AI consent — that yes only unlocks renewal. "
             "If ok=false: do NOT transfer; follow the rejection message. "
-            "If ok=true: immediately call transfer_to_live_agent once "
-            "(that tool speaks the stay-on-the-line acknowledgment)."
+            "If ok=true: IMMEDIATELY call transfer_to_live_agent — no wait, no re-ask."
         ),
-        "speak_during_execution": False,
+        # Backup acknowledgment while the gate/unlock runs (covers any LLM delay).
+        "speak_during_execution": True,
         "speak_after_execution": False,
+        "execution_message_type": "static_text",
+        "execution_message_description": _TRANSFER_ACK_LINE,
         # No LLM-supplied flags — the model previously lied about choice text.
         "parameters": {
             "type": "object",
@@ -925,11 +1153,6 @@ def _request_live_agent_transfer_tool() -> Dict[str, Any]:
     if url:
         tool["url"] = url
     return tool
-
-
-_TRANSFER_ACK_LINE = (
-    "I'm transferring you to a live agent who will help you. Please stay on the line."
-)
 
 
 def _transfer_to_live_agent_tool() -> Dict[str, Any]:
@@ -944,9 +1167,9 @@ def _transfer_to_live_agent_tool() -> Dict[str, Any]:
             "this earlier will fail. "
             "NEVER call this after yes to AI consent. "
             "NEVER say the live agent's personal name. "
-            "Do NOT speak your own connecting line — this tool already speaks the "
-            "transfer acknowledgment, then connects. If this fails, follow the "
-            "rejection path — do NOT claim you are connecting."
+            "You should already have said S7/S7a before the gate tool; this tool "
+            "also speaks a brief stay-on-the-line line while connecting. "
+            "If this fails, follow the rejection path — do NOT claim you are connecting."
         ),
         "transfer_destination": {
             "type": "predefined",
@@ -956,10 +1179,12 @@ def _transfer_to_live_agent_tool() -> Dict[str, Any]:
             "type": "cold_transfer",
             "show_transferee_as_caller": False,
         },
-        # Always acknowledge before the handoff (LLM often skipped S7/S7a).
+        # Speak during dial so the connect wait is not silent.
         "speak_during_execution": True,
         "execution_message_type": "static_text",
-        "execution_message_description": _TRANSFER_ACK_LINE,
+        "execution_message_description": (
+            "Please stay on the line while I connect you."
+        ),
     }
 
 
@@ -1132,9 +1357,11 @@ def handle_retell_function(
         # the live transcript on the function webhook `call` object — prefer that.
         import time
 
-        detail = _fetch_call_detail(call_id) if call_id else {}
-        entries = _pick_richest_transcript_entries(call or {}, detail)
-        for _attempt in range(4):
+        # Prefer the live webhook `call` transcript — get-call is empty mid-call and
+        # only slows the handoff when we already heard the user.
+        entries = _pick_richest_transcript_entries(call or {})
+        detail: Dict[str, Any] = {}
+        for _attempt in range(3):
             (
                 approved,
                 user_text,
@@ -1143,11 +1370,17 @@ def handle_retell_function(
                 consent_offered,
                 consent_declined,
             ) = _evaluate_live_agent_transfer_gate(entries)
-            if approved or not _live_transfer_gate_needs_retry(entries):
+            if approved:
                 break
-            time.sleep(0.35)
-            detail = _fetch_call_detail(call_id) if call_id else detail
-            entries = _pick_richest_transcript_entries(call or {}, detail, entries)
+            if not _live_transfer_gate_needs_retry(entries):
+                break
+            # Already have a user turn from the webhook — another get-call won't help.
+            if _last_user_utterance(entries):
+                break
+            time.sleep(0.2)
+            if call_id:
+                detail = _fetch_call_detail(call_id)
+                entries = _pick_richest_transcript_entries(call or {}, detail, entries)
         logger.info(
             "Live-agent gate check call_id=%s options_ok=%s live_ok=%s "
             "consent_offered=%s consent_declined=%s users=%s user=%r",
@@ -1175,10 +1408,15 @@ def handle_retell_function(
                     "the renewal check — ask if they completed renewal. Transfer is "
                     "allowed only when (1) they declined AI consent, or (2) the "
                     "three options were spoken AND they then chose live agent / "
-                    "option 1 / real person."
+                    "option 1 / real person. "
+                    "If they already clearly said no / don't want to, do NOT ask "
+                    "S2u again — call this tool once more then transfer."
                 ),
             }
         destination = _destination_phone_from_call(detail, call or {})
+        if not destination and call_id:
+            detail = _fetch_call_detail(call_id)
+            destination = _destination_phone_from_call(detail, call or {})
         unlocked, unlock_err = _unlock_live_transfer(call_id, destination)
         if not unlocked:
             return {
@@ -1195,9 +1433,9 @@ def handle_retell_function(
             "ok": True,
             "approved": True,
             "message": (
-                "Approved. Do NOT speak a separate connecting line. IMMEDIATELY call "
-                "transfer_to_live_agent once — that tool speaks the acknowledgment "
-                "then connects. Do not list options again."
+                "Approved. IMMEDIATELY call transfer_to_live_agent once NOW — "
+                "do not wait, do not re-ask, do not leave silence. "
+                "Do not list options again."
             ),
         }
 
@@ -1722,6 +1960,7 @@ def place_form_filler_call(
     *,
     phone_number: str,
     name: str = "",
+    date_of_birth: str = "",
     live_agent_name: str = "",
     live_agent_phone: str = "",
     live_agent_title: str = "",
@@ -1738,6 +1977,14 @@ def place_form_filler_call(
     phone = normalize_phone(phone_number)
     if not phone or len(_digits(phone)) < 10:
         return {"ok": False, "error": "Invalid phone_number.", "status_code": 400}
+
+    dob = (date_of_birth or "").strip()
+    if not dob:
+        return {
+            "ok": False,
+            "error": "Date of birth is required.",
+            "status_code": 400,
+        }
 
     agent_phone = normalize_phone(live_agent_phone) or _live_agent_phone_fallback()
     agent_name = (live_agent_name or "").strip() or _live_agent_name_fallback()
@@ -1795,6 +2042,7 @@ def place_form_filler_call(
             "name": who,
             "first_name": who,
             "patient_name": who,
+            "date_of_birth": dob,
             "organization_name": _organization_name(),
             "form_name": "Apple Health",
             "phone": phone,
@@ -1814,6 +2062,7 @@ def place_form_filler_call(
             "agent_id": resolved_agent,
             "live_agent_phone": agent_phone,
             "live_agent_name": agent_name,
+            "date_of_birth": dob,
         },
     }
 

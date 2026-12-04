@@ -11,6 +11,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.views import APIView
 
 from common.utils import CommonUtils
+from form_filler.bulk_upload import parse_upload
 from form_filler.call_reporting import (
     record_to_dict,
     reports_summary,
@@ -49,6 +50,7 @@ class PlaceFormFillerCallView(APIView):
         result = place_form_filler_call(
             phone_number=serializer.validated_data["phone_number"],
             name=serializer.validated_data.get("name") or "",
+            date_of_birth=serializer.validated_data.get("date_of_birth") or "",
             live_agent_name=serializer.validated_data.get("live_agent_name") or "",
             live_agent_phone=serializer.validated_data.get("live_agent_phone") or "",
             live_agent_title=serializer.validated_data.get("live_agent_title") or "",
@@ -74,6 +76,60 @@ class PlaceFormFillerCallView(APIView):
                 "flow": "apple_health",
                 "message": result.get("message")
                 or "Apple Health Guide call placed through Retell AI.",
+            },
+            code=status.HTTP_200_OK,
+        )
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class FormFillerBulkUploadView(APIView):
+    """Staff API: parse Excel/CSV patient lists with flexible column headings."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    renderer_classes = [JSONRenderer]
+
+    def post(self, request):
+        upload = request.FILES.get("file") or request.FILES.get("upload")
+        if not upload:
+            return CommonUtils.dispatch_failure(
+                request,
+                Error.INVALID_PARAMETERS,
+                response="Upload an .xlsx or .csv file.",
+            )
+
+        filename = getattr(upload, "name", "") or "upload.csv"
+        raw = upload.read()
+        # Cap at ~5 MB to keep parsing snappy for demos.
+        if len(raw) > 5 * 1024 * 1024:
+            return CommonUtils.dispatch_failure(
+                request,
+                Error.INVALID_PARAMETERS,
+                response="File is too large (max 5 MB).",
+            )
+
+        parsed = parse_upload(filename, raw)
+        if not parsed.get("ok"):
+            return CommonUtils.dispatch_failure(
+                request,
+                Error.INVALID_PARAMETERS,
+                response=parsed.get("error") or "Could not parse the file.",
+                extra={
+                    "headers_found": parsed.get("headers_found") or [],
+                    "mapped_fields": parsed.get("mapped_fields") or {},
+                },
+            )
+
+        return CommonUtils.dispatch_success(
+            request,
+            {
+                "filename": filename,
+                "headers_found": parsed.get("headers_found") or [],
+                "mapped_fields": parsed.get("mapped_fields") or {},
+                "rows": parsed.get("rows") or [],
+                "total": parsed.get("total") or 0,
+                "valid_count": parsed.get("valid_count") or 0,
+                "invalid_count": parsed.get("invalid_count") or 0,
             },
             code=status.HTTP_200_OK,
         )

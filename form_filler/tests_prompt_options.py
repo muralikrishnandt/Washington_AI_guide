@@ -21,6 +21,11 @@ class ThreeOptionsPromptTests(SimpleTestCase):
         self.assertIn("S9 option 3 AI form filler unavailable", prompt)
         self.assertIn("AI form filler isn't available right now", prompt)
         self.assertNotIn("text you a how-to video", prompt)
+        self.assertIn("PATIENT-INITIATED (any time in the call", prompt)
+        self.assertIn("even before they pick a help option", prompt)
+        self.assertIn("Do NOT require them to choose option 2 first", prompt)
+        tool = retell_services._send_washington_connection_link_sms_tool()
+        self.assertIn("even before they choose a help option", tool["description"])
 
     def test_ai_consent_replaces_good_time(self):
         prompt = apple_health_prompt()
@@ -34,7 +39,12 @@ class ThreeOptionsPromptTests(SimpleTestCase):
             "I'm transferring you to a live agent who will help you",
             prompt,
         )
-        self.assertIn("FORBIDDEN on AI-consent NO: S6 confirm", prompt)
+        self.assertIn("FORBIDDEN on AI-consent NO: S2u re-ask, S6 confirm", prompt)
+        self.assertIn("INTENT FLEXIBILITY", prompt)
+        self.assertIn("I want to talk to the real person", prompt)
+        self.assertIn("blank silent line", prompt)
+        self.assertIn("FIRST SAY EXACTLY S7a", prompt)
+        self.assertIn("acknowledge the transfer", prompt)
         self.assertIn("MID-CALL LIVE AGENT ONLY PLACE FOR S6", prompt)
         self.assertIn("actually not", prompt)
         self.assertIn('Do NOT ask "Is now a good time?"', prompt)
@@ -218,6 +228,32 @@ class AiConsentGateTests(SimpleTestCase):
         self.assertTrue(retell_services._is_ai_consent_decline("not really"))
         self.assertTrue(retell_services._is_ai_consent_decline("not comfortable"))
         self.assertTrue(retell_services._is_ai_consent_decline("I want a person"))
+        self.assertTrue(
+            retell_services._is_ai_consent_decline("No, I don't want to.")
+        )
+        self.assertTrue(
+            retell_services._is_ai_consent_decline("I don't want to continue with AI")
+        )
+        self.assertTrue(
+            retell_services._is_ai_consent_decline(
+                "No. I want to talk to the real person."
+            )
+        )
+        self.assertTrue(
+            retell_services._is_ai_consent_decline(
+                "I'd rather have a human help me"
+            )
+        )
+        self.assertTrue(retell_services._is_live_agent_choice("talk to the real person"))
+        self.assertTrue(
+            retell_services._is_live_agent_choice("I want to talk to the real person")
+        )
+        self.assertFalse(
+            retell_services._is_ai_consent_decline("Yeah, no problem, we can continue.")
+        )
+        self.assertTrue(retell_services._is_affirmative("sure, that works"))
+        self.assertTrue(retell_services._is_affirmative("mm-hmm"))
+        self.assertTrue(retell_services._is_negative("not really"))
 
     def test_consent_offer_detected(self):
         offered = [
@@ -257,11 +293,35 @@ class AiConsentGateTests(SimpleTestCase):
         )
         self.assertFalse(approved)
 
-        # Path B: after options + live agent.
+        # Path B: after options + live agent (varied wording).
         options_ok = retell_services._options_were_offered(options_line)
-        live_ok = retell_services._is_live_agent_choice("live agent")
+        live_ok = retell_services._is_live_agent_choice(
+            "I want to talk to the real person"
+        )
         approved = (False and False and not options_ok) or (options_ok and live_ok)
         self.assertTrue(options_ok)
+        self.assertTrue(approved)
+
+        # Path C: mid-call S6 confirm — bare yes is enough.
+        s6_line = consent_line + [
+            "Just to confirm — do you want me to connect you with a live agent now? "
+            "Please say yes or no."
+        ]
+        entries = [
+            {"role": "agent", "content": s6_line[-1]},
+            {"role": "user", "content": "Yes."},
+        ]
+        # Build richer transcript: options earlier, then S6, then yes.
+        entries = (
+            [{"role": "agent", "content": options_line[0]}]
+            + [{"role": "user", "content": "guide me"}]
+            + [{"role": "agent", "content": s6_line[-1]}]
+            + [{"role": "user", "content": "Yes."}]
+        )
+        approved, user_text, *_rest = retell_services._evaluate_live_agent_transfer_gate(
+            entries
+        )
+        self.assertEqual(user_text, "Yes.")
         self.assertTrue(approved)
 
 
