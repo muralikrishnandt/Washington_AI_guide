@@ -185,7 +185,7 @@
 
     .options-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 0.75rem;
       margin-bottom: 0.35rem;
     }
@@ -251,6 +251,67 @@
       display: inline-block;
     }
     .live-meta a { font-weight: 650; word-break: break-all; }
+    .agent-list {
+      display: grid;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+    .agent-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0.85rem 0.95rem;
+      background: #fff;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.65rem;
+      align-items: start;
+    }
+    .agent-card.is-default {
+      border-color: var(--blue-mid);
+      background: linear-gradient(180deg, #f3f8ff 0%, #ffffff 100%);
+    }
+    .agent-card .aname {
+      font-weight: 750;
+      color: var(--navy);
+      font-size: 0.98rem;
+    }
+    .agent-card .ameta {
+      margin-top: 0.2rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .agent-card .badge-default {
+      display: inline-flex;
+      margin-left: 0.4rem;
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--navy);
+      font-size: 0.7rem;
+      font-weight: 750;
+      vertical-align: middle;
+    }
+    .agent-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      justify-content: flex-end;
+    }
+    .agent-actions .btn {
+      min-width: 0;
+      padding: 0.42rem 0.7rem;
+      font-size: 0.8rem;
+    }
+    .agent-empty {
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      padding: 1rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-align: center;
+      margin-bottom: 1rem;
+    }
     .config-note {
       margin: 0.85rem 0 0;
       font-size: 0.78rem;
@@ -584,6 +645,12 @@
           </svg>
           Calls
         </button>
+        <a href="/reports/" style="border:0;background:transparent;text-align:left;padding:0.7rem 0.85rem;border-radius:10px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:0.7rem;font-weight:600;font-size:0.92rem;text-decoration:none;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 17V10"/><path d="M12 17V7"/><path d="M16 17v-4"/>
+          </svg>
+          Reports
+        </a>
       </nav>
     </aside>
 
@@ -602,33 +669,26 @@
                   <circle cx="12" cy="12" r="9"/>
                   <path d="M8 12h8M12 8v8"/>
                 </svg>
-                What Maya can offer
+                What AI Medicaid Assist can offer
               </div>
               <div class="options-grid">
                 <div class="option-card">
                   <div class="opt-num">1</div>
-                  <strong>Live person</strong>
+                  <strong>Live agent</strong>
                   <p>Connects the caller to your live agent.</p>
                 </div>
                 <div class="option-card">
                   <div class="opt-num">2</div>
-                  <strong>How-to video</strong>
-                  <p>Texts a short video they can watch.</p>
-                </div>
-                <div class="option-card">
-                  <div class="opt-num">3</div>
                   <strong>AI guide</strong>
                   <p>Guides them while they fill the form.</p>
                 </div>
                 <div class="option-card">
-                  <div class="opt-num">4</div>
-                  <strong>AI fill</strong>
-                  <p>Collects answers and helps fill the form.</p>
+                  <div class="opt-num">3</div>
+                  <strong>AI form filler</strong>
+                  <p>Fills the form for them on the call.</p>
                 </div>
               </div>
             </div>
-
-            <div id="live-agent-status" class="live-agent-box" style="margin-bottom:1rem;"></div>
 
             <form id="call-form" novalidate>
               <div class="section">
@@ -667,6 +727,11 @@
                     </div>
                     <div class="hint">Enter a mobile number where we can reach them.</div>
                   </div>
+                  <div class="field full">
+                    <label for="live_agent_select">Live agent for transfer <span class="req">*</span></label>
+                    <select id="live_agent_select" name="live_agent_select" required></select>
+                    <div class="hint">Pick who should take option 1. Manage the list under Live agent.</div>
+                  </div>
                 </div>
               </div>
 
@@ -682,19 +747,22 @@
 
         <section id="view-live-agent" class="panel">
           <div class="card">
-            <h1>Live agent</h1>
+            <h1>Live agents</h1>
             <p class="lede">
-              Who should take the call when someone asks for a live person?
+              Add one or more people who can take transfers. Set a default, then pick who to use when you start a call.
             </p>
 
+            <div id="agent-list" class="agent-list" aria-live="polite"></div>
+
             <form id="live-agent-form" novalidate>
+              <input type="hidden" id="la_edit_id" value="" />
               <div class="section" style="border-top:0;padding-top:0;margin-top:0;">
                 <div class="section-title">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                     <circle cx="12" cy="7" r="4"/>
                   </svg>
-                  Agent details
+                  <span id="la-form-title">Add live agent</span>
                 </div>
                 <div class="grid">
                   <div class="field">
@@ -721,8 +789,8 @@
               </div>
 
               <div class="actions">
-                <button type="button" class="btn btn-secondary" id="btn-la-clear">Clear</button>
-                <button type="submit" class="btn btn-primary" id="btn-la-save">Save</button>
+                <button type="button" class="btn btn-secondary" id="btn-la-reset">New agent</button>
+                <button type="submit" class="btn btn-primary" id="btn-la-save">Save agent</button>
               </div>
             </form>
             <div id="la-banner" class="banner" role="status" aria-live="polite"></div>
@@ -763,7 +831,8 @@
   <script>
     (function () {
       const CALLS_KEY = "wt_ai_guide_calls_v1";
-      const LIVE_AGENT_KEY = "wt_ai_guide_live_agent_v1";
+      const LIVE_AGENT_KEY_LEGACY = "wt_ai_guide_live_agent_v1";
+      const LIVE_AGENTS_KEY = "wt_ai_guide_live_agents_v2";
       const ORG_NAME = "{{ org_name|default:'Medicaid Assist'|escapejs }}";
       const COUNTRY_CODES = [
         { value: "+1", flag: "🇺🇸", name: "United States", dial: "+1" },
@@ -778,24 +847,71 @@
         calls = [];
       }
 
-      function loadLiveAgent() {
+      function digitsOnly(value) {
+        return String(value || "").replace(/\D/g, "");
+      }
+
+      function newAgentId() {
+        return "la_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+      }
+
+      function normalizeAgent(raw) {
+        if (!raw || typeof raw !== "object") return null;
+        const name = String(raw.name || "").trim();
+        const phone = String(raw.phone || "").trim();
+        if (!name || digitsOnly(phone).length < 10) return null;
+        return {
+          id: String(raw.id || newAgentId()),
+          name,
+          title: String(raw.title || "").trim(),
+          hours: String(raw.hours || "").trim(),
+          phone,
+          isDefault: Boolean(raw.isDefault),
+        };
+      }
+
+      function loadLiveAgents() {
         try {
-          const raw = localStorage.getItem(LIVE_AGENT_KEY);
-          if (!raw) return null;
-          const data = JSON.parse(raw);
-          if (!data || typeof data !== "object") return null;
-          return data;
+          const raw = localStorage.getItem(LIVE_AGENTS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const list = Array.isArray(parsed) ? parsed : [];
+            const agents = list.map(normalizeAgent).filter(Boolean);
+            if (agents.length && !agents.some((a) => a.isDefault)) {
+              agents[0].isDefault = true;
+            }
+            return agents;
+          }
         } catch (_) {
-          return null;
+          /* fall through to legacy */
+        }
+        try {
+          const legacy = localStorage.getItem(LIVE_AGENT_KEY_LEGACY);
+          if (!legacy) return [];
+          const one = normalizeAgent(JSON.parse(legacy));
+          if (!one) return [];
+          one.isDefault = true;
+          saveLiveAgents([one]);
+          return [one];
+        } catch (_) {
+          return [];
         }
       }
 
-      function saveLiveAgent(data) {
-        localStorage.setItem(LIVE_AGENT_KEY, JSON.stringify(data));
+      function saveLiveAgents(agents) {
+        const list = (agents || []).map(normalizeAgent).filter(Boolean);
+        if (list.length && !list.some((a) => a.isDefault)) list[0].isDefault = true;
+        localStorage.setItem(LIVE_AGENTS_KEY, JSON.stringify(list));
+        return list;
       }
 
-      function clearLiveAgent() {
-        localStorage.removeItem(LIVE_AGENT_KEY);
+      function getDefaultLiveAgent(agents) {
+        const list = agents || loadLiveAgents();
+        return list.find((a) => a.isDefault) || list[0] || null;
+      }
+
+      function getLiveAgentById(id) {
+        return loadLiveAgents().find((a) => a.id === id) || null;
       }
 
       function countryByValue(value) {
@@ -909,10 +1025,6 @@
         });
       }
 
-      function digitsOnly(value) {
-        return String(value || "").replace(/\D/g, "");
-      }
-
       function buildE164From(ccId, localId) {
         const ccEl = document.getElementById(ccId);
         const localEl = document.getElementById(localId);
@@ -968,9 +1080,16 @@
 
       function fillLiveAgentForm(data) {
         const agent = data || {};
+        document.getElementById("la_edit_id").value = agent.id || "";
         document.getElementById("la_name").value = agent.name || "";
         document.getElementById("la_title").value = agent.title || "";
         document.getElementById("la_hours").value = agent.hours || "";
+        document.getElementById("la-form-title").textContent = agent.id
+          ? "Edit live agent"
+          : "Add live agent";
+        document.getElementById("btn-la-save").textContent = agent.id
+          ? "Update agent"
+          : "Save agent";
         const parts = splitPhoneForUi(agent.phone || "");
         const picker = document.querySelector('[data-input-id="la_phone_cc"]');
         if (picker) {
@@ -980,30 +1099,104 @@
         document.getElementById("la_phone_local").value = parts.local || "";
       }
 
-      function renderLiveAgentStatus() {
-        const box = document.getElementById("live-agent-status");
-        if (!box) return;
-        const agent = loadLiveAgent();
-        const ready =
-          agent &&
-          String(agent.name || "").trim() &&
-          digitsOnly(agent.phone || "").length >= 10;
-        if (!ready) {
-          box.innerHTML =
-            `<div class="agent-name">Add a live agent</div>` +
-            `<div class="agent-title">Needed before you start a call</div>` +
-            `<div class="live-meta">Go to <strong>Live agent</strong> and save their name and phone.</div>`;
+      function renderLiveAgentSelect(selectedId) {
+        const select = document.getElementById("live_agent_select");
+        if (!select) return;
+        const agents = loadLiveAgents();
+        const preferred =
+          selectedId ||
+          select.value ||
+          (getDefaultLiveAgent(agents) || {}).id ||
+          "";
+        if (!agents.length) {
+          select.innerHTML = `<option value="">Add a live agent first</option>`;
+          select.disabled = true;
           return;
         }
-        box.innerHTML =
-          `<div class="agent-name">${escapeHtml(agent.name)}</div>` +
-          `<div class="agent-title">${escapeHtml(agent.title || "Live agent")} · ${escapeHtml(ORG_NAME)}</div>` +
-          `<div class="live-meta">` +
-          `<div><span class="label">Phone</span> ${escapeHtml(agent.phone)}</div>` +
-          (agent.hours
-            ? `<div><span class="label">Hours</span> ${escapeHtml(agent.hours)}</div>`
-            : "") +
-          `</div>`;
+        select.disabled = false;
+        select.innerHTML = agents
+          .map((a) => {
+            const label = a.isDefault
+              ? `${escapeHtml(a.name)} (default)`
+              : escapeHtml(a.name);
+            const sel = a.id === preferred ? " selected" : "";
+            return `<option value="${escapeHtml(a.id)}"${sel}>${label}</option>`;
+          })
+          .join("");
+      }
+
+      function renderAgentList() {
+        const wrap = document.getElementById("agent-list");
+        if (!wrap) return;
+        const agents = loadLiveAgents();
+        if (!agents.length) {
+          wrap.innerHTML =
+            `<div class="agent-empty">No live agents yet. Add one below.</div>`;
+          renderLiveAgentSelect("");
+          return;
+        }
+        wrap.innerHTML = agents
+          .map((a) => {
+            const badge = a.isDefault
+              ? `<span class="badge-default">Default</span>`
+              : "";
+            const bits = [a.title, a.phone, a.hours].filter(Boolean).join(" · ");
+            const defaultBtn = a.isDefault
+              ? ""
+              : `<button type="button" class="btn btn-secondary" data-la-default="${escapeHtml(a.id)}">Set default</button>`;
+            return `
+              <div class="agent-card${a.isDefault ? " is-default" : ""}">
+                <div>
+                  <div class="aname">${escapeHtml(a.name)}${badge}</div>
+                  <div class="ameta">${escapeHtml(bits || "—")}</div>
+                </div>
+                <div class="agent-actions">
+                  ${defaultBtn}
+                  <button type="button" class="btn btn-secondary" data-la-edit="${escapeHtml(a.id)}">Edit</button>
+                  <button type="button" class="btn btn-secondary" data-la-delete="${escapeHtml(a.id)}">Delete</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+        wrap.querySelectorAll("[data-la-edit]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const agent = getLiveAgentById(btn.getAttribute("data-la-edit"));
+            if (!agent) return;
+            fillLiveAgentForm(agent);
+            clearLaBanner();
+            setLaBanner("info", `Editing <strong>${escapeHtml(agent.name)}</strong>.`);
+          });
+        });
+        wrap.querySelectorAll("[data-la-default]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-la-default");
+            const next = loadLiveAgents().map((a) => ({
+              ...a,
+              isDefault: a.id === id,
+            }));
+            saveLiveAgents(next);
+            renderAgentList();
+            setLaBanner("ok", "Default live agent updated.");
+          });
+        });
+        wrap.querySelectorAll("[data-la-delete]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-la-delete");
+            const agent = getLiveAgentById(id);
+            if (!agent) return;
+            if (!window.confirm(`Delete live agent ${agent.name}?`)) return;
+            let next = loadLiveAgents().filter((a) => a.id !== id);
+            if (next.length && !next.some((a) => a.isDefault)) next[0].isDefault = true;
+            saveLiveAgents(next);
+            if (document.getElementById("la_edit_id").value === id) {
+              fillLiveAgentForm({});
+            }
+            renderAgentList();
+            setLaBanner("ok", `Removed <strong>${escapeHtml(agent.name)}</strong>.`);
+          });
+        });
+        renderLiveAgentSelect("");
       }
 
       function showView(name) {
@@ -1013,9 +1206,12 @@
         document.querySelectorAll(".nav button").forEach((btn) => {
           btn.classList.toggle("active", btn.dataset.view === name);
         });
-        if (name === "calls") renderCalls();
-        if (name === "live-agent") fillLiveAgentForm(loadLiveAgent());
-        if (name === "start") renderLiveAgentStatus();
+        if (name === "calls") renderCalls(true);
+        if (name === "live-agent") {
+          renderAgentList();
+          if (!document.getElementById("la_edit_id").value) fillLiveAgentForm({});
+        }
+        if (name === "start") renderLiveAgentSelect("");
       }
 
       document.querySelectorAll(".nav button").forEach((btn) => {
@@ -1043,22 +1239,84 @@
 
       function statusClass(label) {
         const key = String(label || "").trim().toLowerCase();
-        if (key.includes("fail") || key.includes("error")) return "failed";
-        if (key.includes("success") || key.includes("ended") || key.includes("complete")) {
+        if (key.includes("fail") || key.includes("error") || key.includes("not connected")) {
+          return "failed";
+        }
+        if (
+          key.includes("success") ||
+          key.includes("ended") ||
+          key.includes("complete") ||
+          key.includes("analyzed")
+        ) {
           return "successful";
         }
         return "in-progress";
+      }
+
+      function isOpenCallStatus(label) {
+        const key = String(label || "").trim().toLowerCase();
+        if (!key) return true;
+        if (key.includes("fail") || key.includes("error") || key.includes("not connected")) {
+          return false;
+        }
+        if (
+          key.includes("complete") ||
+          key.includes("ended") ||
+          key.includes("analyzed") ||
+          key.includes("success")
+        ) {
+          return false;
+        }
+        return true;
       }
 
       function persistCalls() {
         sessionStorage.setItem(CALLS_KEY, JSON.stringify(calls.slice(-100)));
       }
 
-      function renderCalls() {
+      async function refreshOpenCallStatuses() {
+        const open = calls.filter((c) => c.call_id && isOpenCallStatus(c.status));
+        if (!open.length) return false;
+        let changed = false;
+        await Promise.all(
+          open.map(async (c) => {
+            try {
+              const res = await fetch(
+                `/api/form-filler/call-status/?call_id=${encodeURIComponent(c.call_id)}`,
+                { headers: { Accept: "application/json" } }
+              );
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.ok || !data.status) return;
+              if (String(c.status || "") !== String(data.status)) {
+                c.status = data.status;
+                changed = true;
+              }
+            } catch (_) {
+              /* ignore transient status refresh errors */
+            }
+          })
+        );
+        if (changed) persistCalls();
+        return changed;
+      }
+
+      let callStatusTimer = null;
+      function ensureCallStatusPolling() {
+        if (callStatusTimer) return;
+        callStatusTimer = window.setInterval(async () => {
+          const open = calls.some((c) => c.call_id && isOpenCallStatus(c.status));
+          if (!open) return;
+          const changed = await refreshOpenCallStatuses();
+          if (changed) renderCalls(false);
+        }, 8000);
+      }
+
+      async function renderCalls(refresh = true) {
         const empty = document.getElementById("calls-empty");
         const wrap = document.getElementById("calls-table-wrap");
         const list = document.getElementById("calls-list");
         const clearBtn = document.getElementById("btn-clear-calls");
+        if (refresh) await refreshOpenCallStatuses();
         list.innerHTML = "";
         clearBtn.disabled = !calls.length;
         if (!calls.length) {
@@ -1077,6 +1335,7 @@
             `<td class="time-cell">${escapeHtml(c.when || "—")}</td>`;
           list.appendChild(tr);
         });
+        ensureCallStatusPolling();
       }
 
       document.getElementById("btn-clear-calls").addEventListener("click", () => {
@@ -1099,6 +1358,7 @@
 
       laForm.addEventListener("submit", (ev) => {
         ev.preventDefault();
+        const editId = document.getElementById("la_edit_id").value.trim();
         const name = document.getElementById("la_name").value.trim();
         const title = document.getElementById("la_title").value.trim();
         const hours = document.getElementById("la_hours").value.trim();
@@ -1111,20 +1371,39 @@
           setLaBanner("err", "Enter a valid agent phone number (at least 10 digits).");
           return;
         }
-        saveLiveAgent({ name, title, hours, phone });
-        setLaBanner(
-          "ok",
-          `Saved <strong>${escapeHtml(name)}</strong> at ${escapeHtml(phone)}.`
-        );
-        renderLiveAgentStatus();
+        const agents = loadLiveAgents();
+        if (editId) {
+          const next = agents.map((a) =>
+            a.id === editId ? { ...a, name, title, hours, phone } : a
+          );
+          saveLiveAgents(next);
+          setLaBanner(
+            "ok",
+            `Updated <strong>${escapeHtml(name)}</strong> at ${escapeHtml(phone)}.`
+          );
+        } else {
+          const agent = {
+            id: newAgentId(),
+            name,
+            title,
+            hours,
+            phone,
+            isDefault: agents.length === 0,
+          };
+          saveLiveAgents(agents.concat([agent]));
+          setLaBanner(
+            "ok",
+            `Added <strong>${escapeHtml(name)}</strong> at ${escapeHtml(phone)}.`
+          );
+        }
+        fillLiveAgentForm({});
+        renderAgentList();
       });
 
-      document.getElementById("btn-la-clear").addEventListener("click", () => {
-        clearLiveAgent();
+      document.getElementById("btn-la-reset").addEventListener("click", () => {
         fillLiveAgentForm({});
         clearLaBanner();
-        renderLiveAgentStatus();
-        setLaBanner("info", "Cleared. Add a live agent before starting a call.");
+        setLaBanner("info", "Add another live agent below.");
       });
 
       form.addEventListener("submit", async (ev) => {
@@ -1133,7 +1412,8 @@
         const last = document.getElementById("last_name").value.trim();
         const phone = buildE164();
         const name = (first + " " + last).replace(/\s+/g, " ").trim();
-        const agent = loadLiveAgent() || {};
+        const selectedId = document.getElementById("live_agent_select").value;
+        const agent = getLiveAgentById(selectedId) || getDefaultLiveAgent() || {};
 
         if (!first || !last) {
           setBanner("err", "First name and last name are required.");
@@ -1188,6 +1468,7 @@
               status: callStatus === "registered" ? "In progress" : (callStatus || "In progress"),
             });
             persistCalls();
+            ensureCallStatusPolling();
           } else {
             const message =
               data.message ||
@@ -1217,9 +1498,10 @@
       });
 
       initCcPickers();
-      fillLiveAgentForm(loadLiveAgent());
-      renderLiveAgentStatus();
-      renderCalls();
+      fillLiveAgentForm({});
+      renderLiveAgentSelect("");
+      renderCalls(true);
+      ensureCallStatusPolling();
     })();
   </script>
 </body>

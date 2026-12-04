@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Call reports — AI Medicaid Assist</title>
+  <style>
+    :root {
+      --navy: #0b3a6e;
+      --navy-deep: #072a52;
+      --blue: #1a5fad;
+      --blue-soft: #e8f1fb;
+      --blue-mid: #c5daf3;
+      --ink: #1c2430;
+      --muted: #5b6777;
+      --line: #d9e2ec;
+      --bg: #f3f6fa;
+      --white: #ffffff;
+      --danger: #b42318;
+      --ok: #067647;
+      --warn: #b54708;
+      --shadow: 0 8px 24px rgba(15, 40, 80, 0.08);
+      --radius: 14px;
+      --sidebar-w: 248px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1100px 420px at 8% -12%, #dceafb 0%, transparent 55%),
+        radial-gradient(800px 320px at 100% 0%, #eef4fb 0%, transparent 50%),
+        var(--bg);
+    }
+    a { color: var(--blue); text-decoration: none; }
+    button, select, input { font: inherit; }
+
+    .app {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      padding: 1.25rem 1rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    .brand { padding: 0.25rem 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
+    .brand-logo {
+      display: block; width: min(100%, 188px); height: auto; max-height: 52px;
+      object-fit: contain; object-position: left center;
+    }
+    .product {
+      font-size: 1.05rem; font-weight: 700; color: var(--ink);
+      padding: 0.85rem 0.15rem 0;
+    }
+    .nav { display: flex; flex-direction: column; gap: 0.35rem; }
+    .nav a {
+      padding: 0.7rem 0.85rem; border-radius: 10px; color: var(--ink);
+      font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 0.7rem;
+    }
+    .nav a:hover { background: #f5f8fc; }
+    .nav a.active { background: var(--blue-soft); color: var(--navy); }
+    .nav svg { width: 18px; height: 18px; flex: 0 0 auto; }
+
+    .main { min-width: 0; }
+    .content {
+      padding: 1.45rem 1.25rem 2.5rem;
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .head {
+      display: flex; flex-wrap: wrap; gap: 0.85rem;
+      align-items: end; justify-content: space-between;
+      margin-bottom: 1.1rem;
+    }
+    .head h1 {
+      margin: 0; font-size: 1.55rem; color: var(--navy); letter-spacing: -0.02em;
+    }
+    .head p {
+      margin: 0.35rem 0 0; color: var(--muted); font-size: 0.92rem;
+      max-width: 40rem; line-height: 1.45;
+    }
+    .filters { display: flex; gap: 0.55rem; align-items: end; flex-wrap: wrap; }
+    .filters label {
+      display: block; font-size: 0.74rem; font-weight: 700;
+      color: var(--muted); margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .filters select, .filters input, .filters button {
+      border: 1px solid var(--line); border-radius: 8px; background: #fff;
+      padding: 0.48rem 0.7rem; color: var(--ink); min-height: 40px;
+    }
+    .filters input { min-width: 170px; }
+    .filters button {
+      background: var(--navy); border-color: var(--navy); color: #fff;
+      font-weight: 650; cursor: pointer;
+    }
+    .filters button:hover { background: var(--navy-deep); }
+    .filter-status {
+      margin: -0.35rem 0 0.85rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .filter-status strong { color: var(--navy); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.7rem;
+      margin-bottom: 0.9rem;
+    }
+    .metric {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 0.85rem 0.9rem;
+      animation: rise 0.4s ease both;
+      min-width: 0;
+    }
+    .metric:nth-child(2) { animation-delay: .04s; }
+    .metric:nth-child(3) { animation-delay: .08s; }
+    .metric:nth-child(4) { animation-delay: .12s; }
+    .metric:nth-child(5) { animation-delay: .16s; }
+    .metric:nth-child(6) { animation-delay: .2s; }
+    .metric:nth-child(7) { animation-delay: .24s; }
+    .metric .label {
+      font-size: 0.72rem; font-weight: 700; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .metric .value {
+      margin-top: 0.3rem; font-size: 1.4rem; font-weight: 750;
+      color: var(--navy); letter-spacing: -0.02em;
+    }
+    .metric .hint { margin-top: 0.15rem; font-size: 0.75rem; color: var(--muted); }
+
+    .panel {
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1rem 1.05rem 1.1rem;
+    }
+    .panel h2 {
+      margin: 0 0 0.15rem; font-size: 1rem; color: var(--navy);
+    }
+    .panel .sub {
+      margin: 0 0 0.85rem; font-size: 0.8rem; color: var(--muted); line-height: 1.4;
+    }
+
+    .grid-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.85rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .funnel { display: grid; gap: 0.55rem; }
+    .funnel-step {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.35rem;
+      align-items: center;
+      padding: 0.55rem 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      border-left-width: 4px;
+      background: #fff;
+    }
+    .funnel-step.step-0 { border-left-color: #2563eb; background: linear-gradient(90deg, #eff6ff 0%, #fff 72%); }
+    .funnel-step.step-1 { border-left-color: #0891b2; background: linear-gradient(90deg, #ecfeff 0%, #fff 72%); }
+    .funnel-step.step-2 { border-left-color: #7c3aed; background: linear-gradient(90deg, #f5f3ff 0%, #fff 72%); }
+    .funnel-step.step-3 { border-left-color: #067647; background: linear-gradient(90deg, #ecfdf3 0%, #fff 72%); }
+    .funnel-step .name { font-size: 0.86rem; font-weight: 650; }
+    .funnel-step .meta { font-size: 0.75rem; color: var(--muted); }
+    .funnel-step .count { font-size: 1.05rem; font-weight: 750; color: var(--navy); }
+
+    .metric.m-total .value { color: #1a5fad; }
+    .metric.m-rate .value { color: #0891b2; }
+    .metric.m-transfers .value { color: #7c3aed; }
+    .metric.m-dropped .value { color: #b54708; }
+    .metric.m-outreach .value { color: #0369a1; }
+    .metric.m-callbacks .value { color: #067647; }
+    .metric.m-renewed .value { color: #0f766e; }
+    .metric.m-total { border-top: 3px solid #2563eb; }
+    .metric.m-rate { border-top: 3px solid #0891b2; }
+    .metric.m-transfers { border-top: 3px solid #7c3aed; }
+    .metric.m-dropped { border-top: 3px solid #d97706; }
+    .metric.m-outreach { border-top: 3px solid #0284c7; }
+    .metric.m-callbacks { border-top: 3px solid #16a34a; }
+    .metric.m-renewed { border-top: 3px solid #0d9488; }
+
+    .day-chart {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+      gap: 0.4rem;
+      align-items: end;
+      min-height: 140px;
+      padding-top: 0.35rem;
+    }
+    .day-col {
+      display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+    }
+    .day-count {
+      font-size: 0.78rem;
+      font-weight: 750;
+      color: var(--navy);
+      line-height: 1;
+      min-height: 0.9rem;
+    }
+    .day-count.is-zero { color: #94a3b8; font-weight: 650; }
+    .day-stack {
+      width: 100%;
+      max-width: 38px;
+      height: 110px;
+      border-radius: 8px 8px 4px 4px;
+      background: #eef3f9;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+    }
+    .day-seg { width: 100%; transition: height 0.45s ease; }
+    .day-seg.connected { background: linear-gradient(180deg, #1d4ed8, #2563eb); }
+    .day-seg.missed { background: linear-gradient(180deg, #fb923c, #fdba74); }
+    .day-label { font-size: 0.68rem; color: var(--muted); text-align: center; }
+    .legend {
+      display: flex; gap: 0.85rem; flex-wrap: wrap;
+      margin-top: 0.65rem; font-size: 0.76rem; color: var(--muted);
+    }
+    .legend span::before {
+      content: ""; display: inline-block; width: 9px; height: 9px;
+      border-radius: 2px; margin-right: 0.35rem; vertical-align: middle;
+    }
+    .legend .l-connected::before { background: #2563eb; }
+    .legend .l-missed::before { background: #fb923c; }
+
+    .bars { display: grid; gap: 0.55rem; }
+    .bar-row {
+      display: grid; grid-template-columns: 1fr 52px; gap: 0.45rem; align-items: center;
+    }
+    .bar-row .top {
+      display: flex; justify-content: space-between; gap: 0.5rem;
+      font-size: 0.82rem; margin-bottom: 0.22rem;
+    }
+    .bar-row .name { color: var(--ink); font-weight: 600; }
+    .bar-row .pct { color: var(--muted); }
+    .bar-track {
+      grid-column: 1 / -1; height: 9px; background: #eef3f9;
+      border-radius: 999px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; width: 0; border-radius: 999px;
+      transition: width 0.55s ease;
+    }
+    .bar-fill.c0 { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+    .bar-fill.c1 { background: linear-gradient(90deg, #0891b2, #22d3ee); }
+    .bar-fill.c2 { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+    .bar-fill.c3 { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    .bar-row .count {
+      font-size: 0.82rem; font-weight: 750; color: var(--navy); text-align: right;
+    }
+
+    .stat-list { display: grid; gap: 0.55rem; }
+    .stat-item {
+      display: flex; justify-content: space-between; gap: 0.75rem;
+      padding: 0.55rem 0.65rem; border: 1px solid var(--line); border-radius: 10px;
+      border-left-width: 4px; background: #fff;
+    }
+    .stat-item.s-missed { border-left-color: #ea580c; background: #fff7ed; }
+    .stat-item.s-mid { border-left-color: #d97706; background: #fffbeb; }
+    .stat-item.s-callback { border-left-color: #16a34a; background: #f0fdf4; }
+    .stat-item .k { font-size: 0.84rem; color: var(--ink); }
+    .stat-item .v { font-size: 0.84rem; font-weight: 750; color: var(--navy); }
+    .stat-item .s { display: block; font-size: 0.74rem; color: var(--muted); font-weight: 500; margin-top: 0.1rem; }
+
+    .table-wrap { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td {
+      text-align: left; padding: 0.72rem 0.5rem;
+      border-bottom: 1px solid var(--line); vertical-align: top;
+    }
+    th {
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--muted); font-weight: 700;
+    }
+    tr { cursor: pointer; transition: background-color 0.15s ease; }
+    tr:hover { background: #f7fafc; }
+    .badge {
+      display: inline-flex; align-items: center; border-radius: 999px;
+      padding: 0.16rem 0.5rem; font-size: 0.72rem; font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .badge.ok { background: #ecfdf3; color: var(--ok); border-color: #abefc6; }
+    .badge.warn { background: #fffaeb; color: var(--warn); border-color: #fedf89; }
+    .badge.bad { background: #fef3f2; color: var(--danger); border-color: #fecdca; }
+    .badge.neutral { background: #f5f8fc; color: var(--muted); border-color: var(--line); }
+    .muted { color: var(--muted); }
+    .empty { padding: 1.2rem 0.4rem; color: var(--muted); font-size: 0.9rem; text-align: center; }
+    .tiny { font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem; }
+
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 40, 80, 0.28);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: 0; width: min(440px, 100%); height: 100%;
+      background: #fff; box-shadow: -12px 0 32px rgba(15, 40, 80, 0.14);
+      transform: translateX(104%); transition: transform 0.28s ease; z-index: 50;
+      display: flex; flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer header {
+      padding: 1rem 1.1rem; border-bottom: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: start; gap: 0.75rem;
+    }
+    .drawer header h3 { margin: 0; font-size: 1.05rem; color: var(--navy); }
+    .drawer header button {
+      border: 0; background: transparent; font-size: 1.3rem; line-height: 1;
+      cursor: pointer; color: var(--muted);
+    }
+    .drawer .body {
+      padding: 1rem 1.1rem 1.5rem; overflow: auto; display: grid; gap: 0.9rem;
+    }
+    .section-title {
+      font-size: 0.72rem; font-weight: 750; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.4rem;
+    }
+    .kv {
+      display: grid; grid-template-columns: 128px 1fr; gap: 0.35rem 0.65rem; font-size: 0.86rem;
+    }
+    .kv .k { color: var(--muted); font-weight: 650; }
+    .kv .v { color: var(--ink); word-break: break-word; }
+    .transcript {
+      border: 1px solid var(--line); border-radius: 10px; background: #f8fbff;
+      padding: 0.75rem 0.85rem; white-space: pre-wrap; font-size: 0.82rem;
+      line-height: 1.45; color: var(--ink); max-height: 240px; overflow: auto;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 1280px) {
+      .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 1100px) {
+      .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-2x2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .nav { flex-direction: row; flex-wrap: wrap; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="/static/brand/logo.png" alt="{{ org_name }}" onerror="this.style.display='none'" />
+        <div class="product">AI Medicaid Assist</div>
+      </div>
+      <nav class="nav" aria-label="Primary">
+        <a href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 11c1.66 0 3-1.57 3-3.5S17.66 4 16 4s-3 1.57-3 3.5 1.34 3.5 3 3.5zM8 11c1.66 0 3-1.57 3-3.5S9.66 4 8 4 5 5.57 5 7.5 6.34 11 8 11z"/><path d="M8 13c-2.67 0-8 1.34-8 4v2h10v-2c0-1.1.45-2.1 1.17-2.9C10.2 13.4 9.13 13 8 13zm8 0c-.29 0-.58.02-.86.05 1.16.84 1.86 1.98 1.86 3.45v2h8v-2c0-2.66-5.33-4-9-4z"/></svg>
+          Start call
+        </a>
+        <a href="/#live-agent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Live agent
+        </a>
+        <a href="/#calls">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.19a2 2 0 0 1 2.11-.45c.83.29 1.7.5 2.6.62A2 2 0 0 1 22 16.92z"/></svg>
+          Calls
+        </a>
+        <a class="active" href="/reports/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 17V10"/><path d="M12 17V7"/><path d="M16 17v-4"/></svg>
+          Reports
+        </a>
+      </nav>
+    </aside>
+
+    <div class="main">
+      <main class="content">
+        <div class="head">
+          <div>
+            <h1>Call reports</h1>
+            <p>Medium-detail view of outreach: connect rate, funnel, SMS follow-ups, callbacks, and each call’s result.</p>
+          </div>
+          <div class="filters">
+            <div>
+              <label for="days">Range</label>
+              <select id="days">
+                <option value="1">Today</option>
+                <option value="7" selected>Last 7 days</option>
+                <option value="30">Last 30 days</option>
+              </select>
+            </div>
+            <div>
+              <label for="outcome">Outcome</label>
+              <select id="outcome">
+                <option value="">All outcomes</option>
+                <option value="completed">Completed</option>
+                <option value="dropped_mid_call">Dropped mid-call</option>
+                <option value="missed">Missed / no connect</option>
+                <option value="transferred">Transferred</option>
+                <option value="failed">Failed</option>
+                <option value="in_progress">In progress</option>
+              </select>
+            </div>
+            <div>
+              <label for="renewal">Renewal</label>
+              <select id="renewal">
+                <option value="">All renewal statuses</option>
+                <option value="already_renewed">Already renewed</option>
+                <option value="needs_renewal">Needs renewal</option>
+              </select>
+            </div>
+            <div>
+              <label for="search">Search</label>
+              <input id="search" type="search" placeholder="Name, phone, call id" />
+            </div>
+            <div>
+              <label>&nbsp;</label>
+              <button type="button" id="refresh">Refresh</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="filter-status" id="filter-status">Loading filters…</p>
+
+        <section class="metrics">
+          <div class="metric m-total"><div class="label">Total calls</div><div class="value" id="m-total">—</div><div class="hint" id="m-range">Last 7 days</div></div>
+          <div class="metric m-rate"><div class="label">Connect rate</div><div class="value" id="m-rate">—</div><div class="hint" id="m-connected">Connected —</div></div>
+          <div class="metric m-transfers"><div class="label">Transfers</div><div class="value" id="m-transfers">—</div><div class="hint" id="m-transfer-rate">Of connected —</div></div>
+          <div class="metric m-dropped"><div class="label">Dropped mid-call</div><div class="value" id="m-dropped">—</div><div class="hint" id="m-drop-rate">Of connected —</div></div>
+          <div class="metric m-outreach"><div class="label">Follow-up SMS</div><div class="value" id="m-outreach">—</div><div class="hint" id="m-outreach-rate">Of all calls —</div></div>
+          <div class="metric m-callbacks"><div class="label">Callbacks</div><div class="value" id="m-callbacks">—</div><div class="hint" id="m-callback-rate">Of follow-up texts —</div></div>
+          <div class="metric m-renewed"><div class="label">Already renewed</div><div class="value" id="m-renewed">—</div><div class="hint" id="m-needs-renewal">Needs renewal —</div></div>
+        </section>
+
+        <section class="grid-2x2">
+          <div class="panel">
+            <h2>Outreach funnel</h2>
+            <p class="sub">How far calls get from dial → connect → help → good ending.</p>
+            <div class="funnel" id="funnel"></div>
+          </div>
+          <div class="panel">
+            <h2>Daily volume</h2>
+            <p class="sub">Connected vs missed calls by day in this range.</p>
+            <div class="day-chart" id="daily"></div>
+            <div class="legend">
+              <span class="l-connected">Connected</span>
+              <span class="l-missed">Missed / no connect</span>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>Talk time</h2>
+            <p class="sub">How long connected calls usually last. Avg: <strong id="avg-duration">—</strong></p>
+            <div class="bars" id="duration-bars"></div>
+          </div>
+          <div class="panel">
+            <h2>SMS & callbacks</h2>
+            <p class="sub">Missed-call texts, mid-call reconnect texts, and requested callback windows.</p>
+            <div class="stat-list" id="sms-stats"></div>
+            <div style="height:0.85rem"></div>
+            <div class="section-title">Callback timing choices</div>
+            <div class="bars" id="callback-bars"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Call log</h2>
+          <p class="sub">Click a row for full detail. Showing up to 50 recent calls in this filter.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Patient</th>
+                  <th>Phone</th>
+                  <th>Outcome</th>
+                  <th>Renewal</th>
+                  <th>Duration</th>
+                  <th>Help</th>
+                  <th>SMS / callback</th>
+                  <th>Disconnect</th>
+                </tr>
+              </thead>
+              <tbody id="calls-body">
+                <tr><td colspan="9" class="empty">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <header>
+      <div>
+        <h3 id="d-title">Call detail</h3>
+        <div class="muted" id="d-sub" style="font-size:0.8rem;margin-top:0.25rem;"></div>
+      </div>
+      <button type="button" id="d-close" aria-label="Close">×</button>
+    </header>
+    <div class="body" id="d-body"></div>
+  </aside>
+
+  <script>
+    const daysEl = document.getElementById("days");
+    const outcomeEl = document.getElementById("outcome");
+    const renewalEl = document.getElementById("renewal");
+    const searchEl = document.getElementById("search");
+    const refreshBtn = document.getElementById("refresh");
+    const backdrop = document.getElementById("backdrop");
+    const drawer = document.getElementById("drawer");
+    let cachedCalls = [];
+
+    function badgeClass(outcome) {
+      if (["completed", "answered", "transferred"].includes(outcome)) return "ok";
+      if (["dropped_mid_call", "voicemail", "in_progress"].includes(outcome)) return "warn";
+      if (["no_answer", "declined", "failed"].includes(outcome)) return "bad";
+      return "neutral";
+    }
+    function fmtWhen(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    }
+    function esc(s) {
+      return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+    function renderBars(el, rows, maxKey = "count") {
+      if (!rows || !rows.length) {
+        el.innerHTML = `<div class="empty">Nothing in this range yet.</div>`;
+        return;
+      }
+      const max = Math.max(1, ...rows.map((r) => r[maxKey] || r.count || 0));
+      el.innerHTML = rows.map((row, i) => `
+        <div class="bar-row">
+          <div>
+            <div class="top">
+              <span class="name">${esc(row.label || row.timing || row.name)}</span>
+              <span class="pct">${row.pct != null ? row.pct + "%" : ""}</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill c${i % 4}" style="width:${Math.round(((row.count || 0) / max) * 100)}%"></div></div>
+          </div>
+          <div class="count">${row.count || 0}</div>
+        </div>
+      `).join("");
+    }
+
+    function openDrawer(call) {
+      document.getElementById("d-title").textContent = call.patient_name || "Patient";
+      document.getElementById("d-sub").textContent = call.call_id;
+      document.getElementById("d-body").innerHTML = `
+        <div>
+          <div class="section-title">Result</div>
+          <div class="kv">
+            <div class="k">Outcome</div><div class="v"><span class="badge ${badgeClass(call.outcome)}">${esc(call.outcome_label)}</span></div>
+            <div class="k">Renewal</div><div class="v">${esc(call.renewal_status_label || "—")}</div>
+            <div class="k">Disconnect</div><div class="v">${esc(call.disconnection_reason || "—")}</div>
+            <div class="k">Duration</div><div class="v">${esc(call.duration_label || "—")}</div>
+            <div class="k">Help path</div><div class="v">${esc(call.help_option_label || "—")}</div>
+          </div>
+        </div>
+        <div>
+          <div class="section-title">Contact</div>
+          <div class="kv">
+            <div class="k">Phone</div><div class="v">${esc(call.phone || "—")}</div>
+            <div class="k">Live agent</div><div class="v">${esc(call.live_agent_name || "—")}</div>
+            <div class="k">Started</div><div class="v">${esc(fmtWhen(call.started_at || call.created_at))}</div>
+            <div class="k">Ended</div><div class="v">${esc(fmtWhen(call.ended_at))}</div>
+          </div>
+        </div>
+        <div>
+          <div class="section-title">Follow-up</div>
+          <div class="kv">
+            <div class="k">Legacy video SMS</div><div class="v">${call.video_sms_sent ? "Sent" : "No"}</div>
+            <div class="k">WC link SMS</div><div class="v">${call.wc_link_sms_sent ? "Sent" : "No"}</div>
+            <div class="k">Outreach SMS</div><div class="v">${esc(call.outreach_sms_kind || "—")}</div>
+            <div class="k">Callback</div><div class="v">${call.callback_requested ? esc(call.callback_timing || "Requested") : "—"}</div>
+          </div>
+        </div>
+        <div>
+          <div class="section-title">Transcript preview</div>
+          <div class="transcript">${esc(call.transcript_preview || "No transcript saved yet.")}</div>
+        </div>
+      `;
+      drawer.classList.add("open");
+      backdrop.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+    }
+    function closeDrawer() {
+      drawer.classList.remove("open");
+      backdrop.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
+    }
+
+    function filterParams() {
+      const days = daysEl.value;
+      const outcome = outcomeEl.value;
+      const renewal = renewalEl.value;
+      const qs = new URLSearchParams({ days });
+      if (outcome) qs.set("outcome", outcome);
+      if (renewal) qs.set("renewal", renewal);
+      return qs;
+    }
+
+    function updateFilterStatus(callCount) {
+      const parts = [];
+      const days = daysEl.value;
+      parts.push(days === "1" ? "Today" : `Last ${days} days`);
+      if (outcomeEl.value) {
+        const label = outcomeEl.options[outcomeEl.selectedIndex].text;
+        parts.push(label);
+      }
+      if (renewalEl.value) {
+        const label = renewalEl.options[renewalEl.selectedIndex].text;
+        parts.push(label);
+      }
+      const q = (searchEl.value || "").trim();
+      if (q) parts.push(`search “${q}”`);
+      document.getElementById("filter-status").innerHTML =
+        `Showing <strong>${callCount}</strong> call${callCount === 1 ? "" : "s"} · ${esc(parts.join(" · "))}`;
+    }
+
+    async function loadSummary() {
+      const qs = filterParams();
+      const res = await fetch(`/api/form-filler/reports/summary/?${qs.toString()}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error("summary failed");
+
+      document.getElementById("m-total").textContent = data.total_calls;
+      document.getElementById("m-rate").textContent = `${data.connect_rate}%`;
+      document.getElementById("m-connected").textContent = `${data.connected} connected · ${data.not_connected} missed`;
+      document.getElementById("m-transfers").textContent = data.transfers;
+      document.getElementById("m-transfer-rate").textContent = `Of connected ${data.transfer_rate}%`;
+      document.getElementById("m-dropped").textContent = data.dropped_mid_call;
+      document.getElementById("m-drop-rate").textContent = `Of connected ${data.drop_rate}%`;
+      document.getElementById("m-outreach").textContent = data.outreach_sms;
+      document.getElementById("m-outreach-rate").textContent = `Of all calls ${data.outreach_rate}%`;
+      document.getElementById("m-callbacks").textContent = data.callbacks_requested;
+      document.getElementById("m-renewed").textContent = data.already_renewed ?? 0;
+      document.getElementById("m-needs-renewal").textContent =
+        `Needs renewal ${data.needs_renewal ?? 0}`;
+      document.getElementById("m-callback-rate").textContent = `Of follow-up texts ${data.callback_rate}%`;
+      document.getElementById("m-range").textContent = days === "1" ? "Today" : `Last ${days} days`;
+      document.getElementById("avg-duration").textContent = data.avg_duration_label || "—";
+
+      const funnel = document.getElementById("funnel");
+      const maxFunnel = Math.max(1, ...(data.funnel || []).map((x) => x.count));
+      funnel.innerHTML = (data.funnel || []).map((step, idx, arr) => {
+        const prev = idx === 0 ? step.count : arr[idx - 1].count;
+        const keep = prev ? Math.round((step.count / prev) * 100) : 0;
+        return `
+          <div class="funnel-step step-${idx}">
+            <div>
+              <div class="name">${esc(step.label)}</div>
+              <div class="meta">${idx === 0 ? "Starting point" : `${keep}% of previous step`} · ${Math.round((step.count / maxFunnel) * 100)}% of peak</div>
+            </div>
+            <div class="count">${step.count}</div>
+          </div>
+        `;
+      }).join("") || `<div class="empty">No funnel data yet.</div>`;
+
+      const daily = document.getElementById("daily");
+      const maxDay = Math.max(1, ...(data.daily || []).map((d) => d.total || 0));
+      daily.innerHTML = (data.daily || []).map((d) => {
+        const total = d.total || 0;
+        const connectedH = Math.round(((d.connected || 0) / maxDay) * 100);
+        const missedH = Math.round(((d.not_connected || 0) / maxDay) * 100);
+        const tip = `${esc(d.label)}: ${total} call${total === 1 ? "" : "s"} (${d.connected || 0} connected, ${d.not_connected || 0} missed)`;
+        return `
+          <div class="day-col" title="${tip}">
+            <div class="day-count${total ? "" : " is-zero"}">${total}</div>
+            <div class="day-stack">
+              <div class="day-seg missed" style="height:${missedH}%"></div>
+              <div class="day-seg connected" style="height:${connectedH}%"></div>
+            </div>
+            <div class="day-label">${esc(d.label.replace(/^[A-Za-z]+ /, ""))}</div>
+          </div>
+        `;
+      }).join("");
+
+      renderBars(document.getElementById("duration-bars"), data.duration_buckets || []);
+
+      document.getElementById("sms-stats").innerHTML = `
+        <div class="stat-item s-missed"><div class="k">Missed / declined follow-up texts<div class="s">No answer, decline, voicemail</div></div><div class="v">${data.outreach_not_attended}</div></div>
+        <div class="stat-item s-mid"><div class="k">Mid-call reconnect texts<div class="s">Hung up or dropped after connect</div></div><div class="v">${data.outreach_mid_call}</div></div>
+        <div class="stat-item s-callback"><div class="k">Callback requests<div class="s">Patient replied with a timing window</div></div><div class="v">${data.callbacks_requested}</div></div>
+      `;
+      renderBars(
+        document.getElementById("callback-bars"),
+        (data.callback_timings || []).map((x) => ({ label: x.timing, count: x.count }))
+      );
+    }
+
+    function followLabel(c) {
+      if (c.callback_requested) return `Callback · ${c.callback_timing || "yes"}`;
+      if (c.outreach_sms_kind === "mid_call") return "Mid-call SMS";
+      if (c.outreach_sms_kind === "not_attended") return "Missed-call SMS";
+      if (c.video_sms_sent) return "Video texted";
+      if (c.wc_link_sms_sent) return "Link texted";
+      return "—";
+    }
+
+    function renderCallsTable(calls) {
+      const body = document.getElementById("calls-body");
+      const q = (searchEl.value || "").trim().toLowerCase();
+      const filtered = !q ? calls : calls.filter((c) => {
+        const blob = `${c.patient_name} ${c.phone} ${c.phone_last4} ${c.call_id} ${c.outcome_label} ${c.renewal_status_label}`.toLowerCase();
+        return blob.includes(q);
+      });
+      updateFilterStatus(filtered.length);
+      if (!filtered.length) {
+        body.innerHTML = `<tr><td colspan="9" class="empty">No calls match this filter.</td></tr>`;
+        return;
+      }
+      body.innerHTML = filtered.map((c, idx) => `
+        <tr data-idx="${idx}">
+          <td>${esc(fmtWhen(c.started_at || c.created_at))}</td>
+          <td>${esc(c.patient_name || "—")}</td>
+          <td>${c.phone_last4 ? "••••" + esc(c.phone_last4) : esc(c.phone || "—")}</td>
+          <td><span class="badge ${badgeClass(c.outcome)}">${esc(c.outcome_label)}</span></td>
+          <td>${esc(c.renewal_status_label || "—")}</td>
+          <td>${esc(c.duration_label || "—")}</td>
+          <td>${esc(c.help_option_label || "—")}</td>
+          <td class="muted">${esc(followLabel(c))}</td>
+          <td><div>${esc(c.disconnection_reason || "—")}</div><div class="tiny">${esc(c.call_id)}</div></td>
+        </tr>
+      `).join("");
+      body.querySelectorAll("tr[data-idx]").forEach((tr) => {
+        tr.addEventListener("click", () => openDrawer(filtered[Number(tr.dataset.idx)]));
+      });
+    }
+
+    async function loadCalls() {
+      const qs = filterParams();
+      qs.set("limit", "50");
+      const res = await fetch(`/api/form-filler/reports/calls/?${qs.toString()}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error("calls failed");
+      cachedCalls = data.calls || [];
+      renderCallsTable(cachedCalls);
+    }
+
+    async function refresh() {
+      try {
+        await Promise.all([loadSummary(), loadCalls()]);
+      } catch (err) {
+        console.error(err);
+        document.getElementById("calls-body").innerHTML =
+          `<tr><td colspan="9" class="empty">Could not load reports. Is the server running?</td></tr>`;
+      }
+    }
+
+    refreshBtn.addEventListener("click", refresh);
+    renewalEl.addEventListener("change", refresh);
+    daysEl.addEventListener("change", refresh);
+    outcomeEl.addEventListener("change", refresh);
+    searchEl.addEventListener("input", () => renderCallsTable(cachedCalls));
+    document.getElementById("d-close").addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+    refresh();
+    setInterval(refresh, 20000);
+  </script>
+</body>
+</html>

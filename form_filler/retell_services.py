@@ -32,8 +32,8 @@ _CALL_VIDEO_SENT: Set[str] = set()
 _CALL_TRANSFER_UNLOCKED: Set[str] = set()
 _TRANSFER_UNLOCK_VAR = "live_agent_transfer_unlock"
 
-# Phrases that only mean "timing is fine" — never live-agent intent.
-_GOOD_TIME_YES_PHRASES = frozenset(
+# Soft yeses to AI consent / agreement — never treat as live-agent intent alone.
+_AI_CONSENT_YES_PHRASES = frozenset(
     {
         "yes",
         "yeah",
@@ -55,22 +55,49 @@ _GOOD_TIME_YES_PHRASES = frozenset(
         "uh-huh",
         "proceed",
         "go ahead",
-        "we can proceed",
-        "we can proceed now",
-        "yes we can proceed",
-        "yes we can proceed now",
-        "yes we can",
-        "yeah we can proceed",
         "continue",
         "ready",
-        "now is good",
-        "good time",
-        "it's a good time",
-        "it is a good time",
+        "yes we can",
+        "yeah sure",
         "yes please",
         "okay proceed",
         "sure proceed",
+        "comfortable",
+        "i am comfortable",
+        "im comfortable",
+        "continue with you",
+        "continue with ai",
     }
+)
+_AI_CONSENT_OFFERED_MARKERS = (
+    "comfortable continuing with me as an ai",
+    "comfortable continuing with me as an ai assistant",
+    "are you comfortable continuing with me as an ai",
+    "before we get started, are you comfortable",
+    "continuing with me as an ai assistant",
+    "comfortable continuing with me",
+    "are you comfortable continuing",
+)
+_AI_CONSENT_DECLINE_MARKERS = (
+    "not comfortable",
+    "actually not",
+    "not really",
+    "i'd rather not",
+    "id rather not",
+    "prefer a person",
+    "no ai",
+    "don't want ai",
+    "dont want ai",
+    "no thank you",
+    "no thanks",
+    "real person",
+    "live agent",
+    "live person",
+    "talk to someone",
+    "talk to a person",
+    "human",
+    "connect me",
+    "i want a person",
 )
 _LIVE_AGENT_MARKERS = (
     "live agent",
@@ -90,21 +117,18 @@ _LIVE_AGENT_MARKERS = (
     "live help",
 )
 _OPTIONS_OFFERED_MARKERS = (
-    "four ways",
-    "four help",
-    "how-to video",
-    "howto video",
-    "text you a how-to",
+    "three ways we can do this",
+    "three ways",
+    "which would you prefer",
     "which option do you prefer",
     "which option",
-    "live agent who can",
-    "guide you live",
-    "fill the form for you",
-    "option one",
-    "one — connect",
-    "two — text",
-    "three — i can guide",
-    "four — i can collect",
+    "connect you with a live person who can walk you",
+    "guide you step by step while you fill",
+    "ai form filler that can enter",
+    "enter the information into the application for you",
+    "live person who can walk you through",
+    "fill out the application yourself",
+    "ai form filler",
 )
 
 
@@ -367,6 +391,19 @@ def _public_base_url() -> str:
     return (getattr(settings, "BACKEND_URL", "") or "").strip().rstrip("/")
 
 
+def _retell_webhook_url() -> str:
+    """Public URL Retell should POST call_ended / call_analyzed to."""
+    explicit = (
+        _dotenv_get("FORM_FILLER_WEBHOOK_URL")
+        or getattr(settings, "FORM_FILLER_WEBHOOK_URL", "")
+        or ""
+    ).strip()
+    if explicit:
+        return explicit
+    base = _public_base_url()
+    return f"{base}/api/form-filler/retell-webhook/" if base else ""
+
+
 def _deliver_link_sms(
     phone: str,
     call_id: str = "",
@@ -570,7 +607,68 @@ def _transcript_entries(call_detail: Dict[str, Any]) -> List[Dict[str, Any]]:
     entries = call_detail.get("transcript_object")
     if isinstance(entries, list) and entries:
         return [e for e in entries if isinstance(e, dict)]
+    plain = str(call_detail.get("transcript") or "").strip()
+    if plain:
+        return _entries_from_plain_transcript(plain)
     return []
+
+
+def _entries_from_plain_transcript(transcript: str) -> List[Dict[str, Any]]:
+    """Parse Retell plain 'Agent:/User:' transcript when object lists are empty mid-call."""
+    entries: List[Dict[str, Any]] = []
+    role = ""
+    buf: List[str] = []
+    for raw_line in (transcript or "").splitlines():
+        line = raw_line.strip()
+        lower = line.lower()
+        next_role = ""
+        rest = line
+        if lower.startswith("agent:"):
+            next_role = "agent"
+            rest = line.split(":", 1)[1].strip() if ":" in line else ""
+        elif lower.startswith("user:"):
+            next_role = "user"
+            rest = line.split(":", 1)[1].strip() if ":" in line else ""
+        if next_role:
+            if role and buf:
+                entries.append({"role": role, "content": " ".join(buf).strip()})
+            role = next_role
+            buf = [rest] if rest else []
+            continue
+        if role and line:
+            buf.append(line)
+    if role and buf:
+        entries.append({"role": role, "content": " ".join(buf).strip()})
+    return entries
+
+
+def _transcript_richness(entries: List[Dict[str, Any]]) -> Tuple[int, int]:
+    users = sum(
+        1
+        for e in entries
+        if str(e.get("role") or "") == "user" and str(e.get("content") or "").strip()
+    )
+    return users, len(entries)
+
+
+def _pick_richest_transcript_entries(
+    *sources: Any,
+) -> List[Dict[str, Any]]:
+    """Prefer whichever live source actually has user turns (get-call can lag)."""
+    best: List[Dict[str, Any]] = []
+    best_score = (-1, -1)
+    for source in sources:
+        if isinstance(source, list):
+            entries = [e for e in source if isinstance(e, dict)]
+        elif isinstance(source, dict):
+            entries = _transcript_entries(source)
+        else:
+            continue
+        score = _transcript_richness(entries)
+        if score > best_score:
+            best = entries
+            best_score = score
+    return best
 
 
 def _last_user_utterance(entries: List[Dict[str, Any]]) -> str:
@@ -580,7 +678,31 @@ def _last_user_utterance(entries: List[Dict[str, Any]]) -> str:
     return ""
 
 
+def _agent_utterances_all(entries: List[Dict[str, Any]]) -> List[str]:
+    return [
+        str(e.get("content") or "").strip()
+        for e in entries
+        if str(e.get("role") or "") == "agent" and str(e.get("content") or "").strip()
+    ]
+
+
 def _agent_utterances_before_last_user(entries: List[Dict[str, Any]]) -> List[str]:
+    last_user_idx = -1
+    for idx in range(len(entries) - 1, -1, -1):
+        if str(entries[idx].get("role") or "") == "user":
+            last_user_idx = idx
+            break
+    if last_user_idx < 0:
+        # Mid-call get-call often returns agent turns before the latest user lands.
+        return _agent_utterances_all(entries)
+    return [
+        str(e.get("content") or "").strip()
+        for e in entries[:last_user_idx]
+        if str(e.get("role") or "") == "agent" and str(e.get("content") or "").strip()
+    ]
+
+
+def _agent_utterances_after_last_user(entries: List[Dict[str, Any]]) -> List[str]:
     last_user_idx = -1
     for idx in range(len(entries) - 1, -1, -1):
         if str(entries[idx].get("role") or "") == "user":
@@ -590,9 +712,42 @@ def _agent_utterances_before_last_user(entries: List[Dict[str, Any]]) -> List[st
         return []
     return [
         str(e.get("content") or "").strip()
-        for e in entries[:last_user_idx]
+        for e in entries[last_user_idx + 1 :]
         if str(e.get("role") or "") == "agent" and str(e.get("content") or "").strip()
     ]
+
+
+def _live_transfer_gate_needs_retry(entries: List[Dict[str, Any]]) -> bool:
+    """True when Retell likely has a newer user turn that get-call has not published yet."""
+    user_text = _last_user_utterance(entries)
+    agent_all = _agent_utterances_all(entries)
+    agent_after = _agent_utterances_after_last_user(entries)
+    if not agent_all:
+        return True
+    if not user_text:
+        return True
+    # Consent / options asked after the last captured user → waiting on their reply.
+    if _ai_consent_was_offered(agent_after) and not _options_were_offered(agent_all):
+        return True
+    if _options_were_offered(agent_after):
+        return True
+    return False
+
+
+def _evaluate_live_agent_transfer_gate(
+    entries: List[Dict[str, Any]],
+) -> Tuple[bool, str, bool, bool, bool, bool]:
+    """Return approved, user_text, options_ok, live_ok, consent_offered, consent_declined."""
+    user_text = _last_user_utterance(entries)
+    agent_before = _agent_utterances_before_last_user(entries)
+    options_ok = _options_were_offered(agent_before)
+    live_ok = _is_live_agent_choice(user_text)
+    consent_offered = _ai_consent_was_offered(agent_before)
+    consent_declined = _is_ai_consent_decline(user_text)
+    approved = (consent_offered and consent_declined and not options_ok) or (
+        options_ok and live_ok
+    )
+    return approved, user_text, options_ok, live_ok, consent_offered, consent_declined
 
 
 def _options_were_offered(agent_texts: List[str]) -> bool:
@@ -601,10 +756,10 @@ def _options_were_offered(agent_texts: List[str]) -> bool:
         return False
     hits = sum(1 for marker in _OPTIONS_OFFERED_MARKERS if marker in joined)
     has_menu = (
-        ("live agent" in joined or "live person" in joined)
-        and ("video" in joined)
-        and ("guide" in joined or "fill" in joined)
-        and ("option" in joined or "four" in joined or "ways" in joined)
+        ("live person" in joined or "live agent" in joined)
+        and ("guide" in joined or "step by step" in joined)
+        and ("form filler" in joined or "enter the information" in joined)
+        and ("three" in joined or "ways" in joined or "prefer" in joined)
     )
     return has_menu or hits >= 3
 
@@ -613,21 +768,20 @@ def _is_live_agent_choice(user_text: str) -> bool:
     compact = _normalize_utterance(user_text)
     if not compact:
         return False
-    if compact in _GOOD_TIME_YES_PHRASES:
+    if compact in _AI_CONSENT_YES_PHRASES:
         return False
-    # Timing-only proceed/yes variants that still contain no live markers.
-    timing_hints = (
+    # Soft agreement variants that still contain no live markers.
+    soft_hints = (
         "proceed",
-        "good time",
         "go ahead",
         "continue",
         "we can",
         "ready",
+        "comfortable",
     )
-    if any(h in compact for h in timing_hints) and not any(
+    if any(h in compact for h in soft_hints) and not any(
         m in compact for m in _LIVE_AGENT_MARKERS
     ):
-        # Bare "yes"/"okay" already covered; longer timing replies stay blocked.
         if not any(
             m in compact
             for m in (
@@ -656,6 +810,33 @@ def _is_live_agent_choice(user_text: str) -> bool:
     }:
         return True
     return any(marker in compact for marker in _LIVE_AGENT_MARKERS)
+
+
+def _ai_consent_was_offered(agent_utterances: List[str]) -> bool:
+    blob = " ".join(_normalize_utterance(u) for u in agent_utterances if u)
+    if not blob:
+        return False
+    return any(m in blob for m in _AI_CONSENT_OFFERED_MARKERS)
+
+
+def _is_ai_consent_decline(user_text: str) -> bool:
+    """True when caller declines continuing with the AI (route to live person)."""
+    compact = _normalize_utterance(user_text)
+    if not compact:
+        return False
+    if compact in _AI_CONSENT_YES_PHRASES:
+        return False
+    if compact in {
+        "no",
+        "nope",
+        "nah",
+        "no thank you",
+        "no thanks",
+        "actually not",
+        "not really",
+    }:
+        return True
+    return any(m in compact for m in _AI_CONSENT_DECLINE_MARKERS)
 
 
 def _destination_phone_from_call(call_detail: Dict[str, Any], call: Dict[str, Any]) -> str:
@@ -718,17 +899,22 @@ def _request_live_agent_transfer_tool() -> Dict[str, Any]:
         "type": "custom",
         "name": "request_live_agent_transfer",
         "description": (
-            "Required BEFORE transfer_to_live_agent. Call ONLY after you already "
-            "listed the four help options AND the caller then clearly chose live "
-            "agent / option 1 / real person. "
-            "NEVER call this after a yes / okay / sure / proceed to "
-            "'Is now a good time?' — that is timing only; speak the four options. "
+            "Required BEFORE transfer_to_live_agent. Allowed in these cases: "
+            "(1) AI-consent NO — caller declined continuing with the AI "
+            "(e.g. no / actually not / not really / real person) — transfer "
+            "IMMEDIATELY in the same turn as S7a; do NOT ask S6 confirm first; "
+            "(2) after the three help options were spoken AND they chose live "
+            "agent / option 1 / real person — no S6; transfer same turn; "
+            "(3) mid-call only: after S6 confirm yes. "
+            "NEVER call this after yes / okay / sure to AI consent — that yes only "
+            "unlocks the renewal check. "
             "The server verifies the real transcript (not your arguments). "
-            "If ok=false: do NOT transfer; list the four options. "
-            "If ok=true: immediately call transfer_to_live_agent once."
+            "If ok=false: do NOT transfer; follow the rejection message. "
+            "If ok=true: immediately call transfer_to_live_agent once "
+            "(that tool speaks the stay-on-the-line acknowledgment)."
         ),
         "speak_during_execution": False,
-        "speak_after_execution": True,
+        "speak_after_execution": False,
         # No LLM-supplied flags — the model previously lied about choice text.
         "parameters": {
             "type": "object",
@@ -741,6 +927,11 @@ def _request_live_agent_transfer_tool() -> Dict[str, Any]:
     return tool
 
 
+_TRANSFER_ACK_LINE = (
+    "I'm transferring you to a live agent who will help you. Please stay on the line."
+)
+
+
 def _transfer_to_live_agent_tool() -> Dict[str, Any]:
     """Retell cold transfer — destination stays locked until server unlocks it."""
     return {
@@ -751,11 +942,11 @@ def _transfer_to_live_agent_tool() -> Dict[str, Any]:
             "Call this ONLY immediately after request_live_agent_transfer returned "
             "ok=true. The destination is locked until that tool unlocks it — calling "
             "this earlier will fail. "
-            "NEVER call this after 'Is now a good time?' (yes/okay/proceed). "
+            "NEVER call this after yes to AI consent. "
             "NEVER say the live agent's personal name. "
-            "Do not invent a connecting line; request_live_agent_transfer already "
-            "handled that when approved. If this fails, speak the four options — "
-            "do NOT claim you are connecting."
+            "Do NOT speak your own connecting line — this tool already speaks the "
+            "transfer acknowledgment, then connects. If this fails, follow the "
+            "rejection path — do NOT claim you are connecting."
         ),
         "transfer_destination": {
             "type": "predefined",
@@ -765,12 +956,16 @@ def _transfer_to_live_agent_tool() -> Dict[str, Any]:
             "type": "cold_transfer",
             "show_transferee_as_caller": False,
         },
-        # Silent — avoids "connecting…" when the LLM bypasses the gate and transfer fails.
-        "speak_during_execution": False,
+        # Always acknowledge before the handoff (LLM often skipped S7/S7a).
+        "speak_during_execution": True,
+        "execution_message_type": "static_text",
+        "execution_message_description": _TRANSFER_ACK_LINE,
     }
 
 
-_GOODBYE_LINE = "No problem. Have a good day. Goodbye."
+_GOODBYE_LINE = (
+    "That's great. Thank you for letting me know. Have a wonderful day. Goodbye."
+)
 
 
 def _end_call_tool() -> Dict[str, Any]:
@@ -778,20 +973,20 @@ def _end_call_tool() -> Dict[str, Any]:
         "type": "end_call",
         "name": "end_call",
         "description": (
-            "End the phone call now. Use after a CLEAR not-a-good-time "
-            "(busy / call later / not now / confirmed bad time), wrong person handled, "
-            "or final goodbye. "
-            "For option-2 self-serve after the how-to video, prefer "
-            "finish_video_self_serve instead of this tool. "
-            "Do NOT call this for soft yeses to 'Is now a good time?' such as mm, "
-            "mm-hmm, uh-huh, mm yes, okay, sure, proceed — those mean continue. "
-            "Do NOT call this on a bare 'no' the first time after the good-time "
-            "question — confirm once first. "
-            "IMPORTANT: Do not speak a separate goodbye message — call this tool "
-            "and it will say exactly: 'No problem. Have a good day. Goodbye.' "
-            "Never call while an SMS is sending or while transferring. Never call "
-            "right after sending the video BEFORE asking if they will continue "
-            "on their own."
+            "End the phone call now. REQUIRED when the caller already completed "
+            "their Apple Health renewal (yes / I already renewed / already done) "
+            "AFTER the renewal question — call this in that SAME turn. "
+            "Also use after wrong person handled, final goodbye after submit, or "
+            "Attention popup confirmed No (not 65+/blind/disabled). "
+            "FORBIDDEN during AI-guide form guidance for ordinary Yes/done/clicked "
+            "replies, ZIP, Your Needs MSP check, or Attention Yes. "
+            "Do NOT call this for soft yeses to AI consent such as mm, "
+            "mm-hmm, uh-huh, mm yes, okay, sure, proceed — those go to the renewal check. "
+            "Do NOT call this on renewal-check NO (not yet renewed) — speak the three options. "
+            "Do NOT call this on AI-consent NO — that path transfers to a live person. "
+            "IMPORTANT: Do not speak a separate goodbye — call this tool and it will "
+            f"say exactly: '{_GOODBYE_LINE}' "
+            "Never call while an SMS is sending or while transferring."
         ),
         "speak_during_execution": True,
         "execution_message_type": "static_text",
@@ -807,11 +1002,13 @@ def _hang_up_call_tool() -> Dict[str, Any]:
         "type": "custom",
         "name": "hang_up_call",
         "description": (
-            "Force hang up if end_call did not run. Use for not-a-good-time or "
-            "final goodbye. For option-2 self-serve after the video, prefer "
-            "finish_video_self_serve instead. Do not speak your own goodbye — "
-            "this tool says 'No problem. Have a good day. Goodbye.' then ends "
-            "the call. Never call while texting or transferring."
+            "Force hang up if end_call did not run. Backup for already-renewed "
+            "or final goodbye. Prefer end_call first when they already completed renewal. "
+            f"This tool says '{_GOODBYE_LINE}' then ends the call. "
+            "Never call while texting or transferring. "
+            "FORBIDDEN on AI-consent YES (go to renewal). "
+            "FORBIDDEN on renewal-check NO (not yet renewed — offer three options). "
+            "FORBIDDEN during AI-guide form steps for ordinary Yes/done replies."
         ),
         "speak_during_execution": True,
         "speak_after_execution": False,
@@ -836,12 +1033,15 @@ def _finish_video_self_serve_tool() -> Dict[str, Any]:
         "type": "custom",
         "name": "finish_video_self_serve",
         "description": (
-            "REQUIRED after the how-to video when the caller says they will do it "
-            "themselves / by myself / I will do it / on my own / no more help / "
-            "I'm good. Call this tool INSTEAD of speaking. Do not invent goodbye "
-            "text. This tool says exactly 'No problem. Have a good day. Goodbye.' "
-            "and hangs up the call. Never call this before the video SMS was sent. "
-            "Never call this if they want another help option."
+            "ONLY for option 2 AFTER send_how_to_video_sms already succeeded on "
+            "THIS call, when the caller clearly says they will do it themselves / "
+            "by myself / on my own / no more help. "
+            "FORBIDDEN during option 3 (AI guide), during form fields, on Your "
+            "Needs, on the Attention popup, or after they say Yes/No/done/clicked. "
+            "Never call this before the how-to video SMS was sent. "
+            "Never call this if they want another help option. "
+            "Do not invent goodbye text — this tool says "
+            "'No problem. Have a good day. Goodbye.' and hangs up."
         ),
         "speak_during_execution": True,
         "speak_after_execution": False,
@@ -903,10 +1103,9 @@ def _general_tools(flow: str = _FLOW_APPLE_HEALTH) -> List[Dict[str, Any]]:
         return tools
 
     tools.insert(0, _hang_up_call_tool())
-    tools.insert(0, _finish_video_self_serve_tool())
     tools.insert(0, _request_live_agent_transfer_tool())
-    tools.insert(0, _send_how_to_video_sms_tool())
     tools.insert(0, _send_washington_connection_link_sms_tool())
+    # How-to video tools kept in code for handlers/tests but not offered on the agent.
     tools = [_end_call_tool()] + [
         t for t in tools if t.get("name") != "end_call"
     ]
@@ -929,37 +1128,54 @@ def handle_retell_function(
     )
 
     if tool == "request_live_agent_transfer":
-        # Trust the live Retell transcript — never LLM-supplied choice flags/text.
+        # Mid-call: get-call transcript is empty until the call ends. Retell includes
+        # the live transcript on the function webhook `call` object — prefer that.
+        import time
+
         detail = _fetch_call_detail(call_id) if call_id else {}
-        entries = _transcript_entries(detail)
-        user_text = _last_user_utterance(entries)
-        agent_before = _agent_utterances_before_last_user(entries)
-        options_ok = _options_were_offered(agent_before)
-        live_ok = _is_live_agent_choice(user_text)
+        entries = _pick_richest_transcript_entries(call or {}, detail)
+        for _attempt in range(4):
+            (
+                approved,
+                user_text,
+                options_ok,
+                live_ok,
+                consent_offered,
+                consent_declined,
+            ) = _evaluate_live_agent_transfer_gate(entries)
+            if approved or not _live_transfer_gate_needs_retry(entries):
+                break
+            time.sleep(0.35)
+            detail = _fetch_call_detail(call_id) if call_id else detail
+            entries = _pick_richest_transcript_entries(call or {}, detail, entries)
         logger.info(
-            "Live-agent gate check call_id=%s options_ok=%s live_ok=%s user=%r",
+            "Live-agent gate check call_id=%s options_ok=%s live_ok=%s "
+            "consent_offered=%s consent_declined=%s users=%s user=%r",
             call_id or "-",
             options_ok,
             live_ok,
+            consent_offered,
+            consent_declined,
+            _transcript_richness(entries)[0],
             (user_text or "")[:120],
         )
-        if not (options_ok and live_ok):
+        if not approved:
             return {
                 "ok": False,
                 "approved": False,
                 "reason": (
-                    "options_not_offered"
+                    "not_ai_consent_decline_or_live_choice"
                     if not options_ok
                     else "not_live_agent_choice"
                 ),
                 "heard_user": user_text[:160],
                 "message": (
                     "REJECTED by server transcript check. Do NOT call "
-                    "transfer_to_live_agent. A yes/okay/sure/proceed to "
-                    "'Is now a good time?' is ONLY a timing yes — speak the four "
-                    "help options and ask which option they prefer. Transfer is "
-                    "allowed only after those options were spoken AND the caller "
-                    "then clearly chose live agent / option 1 / real person."
+                    "transfer_to_live_agent. Yes/okay to AI consent only unlocks "
+                    "the renewal check — ask if they completed renewal. Transfer is "
+                    "allowed only when (1) they declined AI consent, or (2) the "
+                    "three options were spoken AND they then chose live agent / "
+                    "option 1 / real person."
                 ),
             }
         destination = _destination_phone_from_call(detail, call or {})
@@ -972,28 +1188,41 @@ def handle_retell_function(
                 "message": (
                     "Could not unlock the live-agent transfer "
                     f"({unlock_err or 'unknown'}). Apologize once, re-offer the "
-                    "four options, and do NOT claim you are connecting."
+                    "three options, and do NOT claim you are connecting."
                 ),
             }
         return {
             "ok": True,
             "approved": True,
             "message": (
-                "Approved. Say once: Okay — I will connect you with the live agent "
-                "now. Please stay on the line. Then IMMEDIATELY call "
-                "transfer_to_live_agent once. Do not list options again."
+                "Approved. Do NOT speak a separate connecting line. IMMEDIATELY call "
+                "transfer_to_live_agent once — that tool speaks the acknowledgment "
+                "then connects. Do not list options again."
             ),
         }
 
     if tool == "finish_video_self_serve":
         reply = str(args.get("user_reply_text") or "").strip().lower()
-        if call_id and call_id not in _CALL_VIDEO_SENT:
-            # Prefer video first, but never leave the caller stuck: still hang up
-            # when they clearly chose self-serve after option 2.
+        # Hard gate: never hang up unless how-to video SMS was marked for this call.
+        # Guide-mode (option 3) previously called this on Attention Yes and dropped
+        # the caller mid-form.
+        if not call_id or call_id not in _CALL_VIDEO_SENT:
             logger.warning(
-                "finish_video_self_serve without prior video mark call_id=%s",
-                call_id,
+                "finish_video_self_serve REJECTED (no video on call) call_id=%s reply=%r",
+                call_id or "-",
+                reply[:120],
             )
+            return {
+                "ok": False,
+                "ended": False,
+                "reason": "video_not_sent",
+                "message": (
+                    "REJECTED. finish_video_self_serve is ONLY for option 2 after "
+                    "the how-to video SMS. Do NOT hang up. Do NOT call end_call. "
+                    "Continue guiding the current form step. If this was the "
+                    "Attention box, ask: Did you tap Yes or No on the Attention box?"
+                ),
+            }
         want_other = any(
             m in reply
             for m in (
@@ -1004,10 +1233,8 @@ def handle_retell_function(
                 "guide me",
                 "option 1",
                 "option 3",
-                "option 4",
                 "option one",
                 "option three",
-                "option four",
             )
         )
         if want_other:
@@ -1015,8 +1242,8 @@ def handle_retell_function(
                 "ok": False,
                 "ended": False,
                 "message": (
-                    "They want another option. Do NOT hang up. Re-offer live agent, "
-                    "AI guide, and AI fill. Ask which option they prefer."
+                    "They want another option. Do NOT hang up. Re-offer live agent "
+                    "or AI guide. Ask which option they prefer."
                 ),
             }
         logger.info(
@@ -1024,11 +1251,6 @@ def handle_retell_function(
             call_id or "-",
             reply[:120],
         )
-        if not call_id:
-            return {
-                "ok": False,
-                "message": "Missing call_id. Call finish_video_self_serve again.",
-            }
         ok, err = _stop_retell_call(call_id)
         if ok:
             return {
@@ -1090,7 +1312,7 @@ def handle_retell_function(
             "'I will do it' / by myself / no more help, you MUST call "
             "finish_video_self_serve with user_reply_text set to their words. "
             "Do NOT speak goodbye yourself — that tool says goodbye and ends the call. "
-            "If they want another option, re-offer live agent / AI guide / AI fill."
+            "If they want another option, re-offer live agent or AI guide."
         )
         already_msg = (
             "The how-to video was already texted. Ask them to check their messages. "
@@ -1116,6 +1338,19 @@ def handle_retell_function(
     if ok:
         if call_id and tool == "send_how_to_video_sms":
             _CALL_VIDEO_SENT.add(call_id)
+            try:
+                from form_filler.call_reporting import mark_video_sms
+
+                mark_video_sms(call_id)
+            except Exception:
+                logger.exception("Call report video mark failed call_id=%s", call_id)
+        if call_id and tool == "send_washington_connection_link_sms":
+            try:
+                from form_filler.call_reporting import mark_wc_link_sms
+
+                mark_wc_link_sms(call_id)
+            except Exception:
+                logger.exception("Call report WC link mark failed call_id=%s", call_id)
         if call_id and err != "already sent":
             _CALL_SMS_COUNTS[call_id] = _CALL_SMS_COUNTS.get(call_id, 0) + 1
         if err == "already sent":
@@ -1149,24 +1384,116 @@ def handle_retell_function(
     }
 
 
+def map_retell_call_status(raw: str) -> str:
+    """Map Retell call_status to a short UI label."""
+    key = (raw or "").strip().lower()
+    if key in ("ended", "analyzed", "done", "completed"):
+        return "Completed"
+    if key in ("error", "failed", "not_connected"):
+        return "Failed"
+    if key in ("registered", "ongoing", "in_progress", "connecting"):
+        return "In progress"
+    if not key:
+        return "In progress"
+    return raw.strip().replace("_", " ").title()
+
+
+def get_form_filler_call_status(call_id: str) -> Dict[str, Any]:
+    """Fetch live Retell status for a call shown in the UI call log."""
+    call_id = (call_id or "").strip()
+    if not call_id:
+        return {"ok": False, "error": "Missing call_id.", "status_code": 400}
+    detail = _fetch_call_detail(call_id)
+    if not detail:
+        return {
+            "ok": False,
+            "error": "Call not found.",
+            "status_code": 404,
+            "call_id": call_id,
+        }
+    raw = str(
+        detail.get("call_status") or detail.get("status") or ""
+    ).strip()
+    disconnection = str(detail.get("disconnection_reason") or "")
+    mapped = map_retell_call_status(raw)
+    try:
+        from form_filler.call_reporting import upsert_from_retell_call
+
+        upsert_from_retell_call(detail)
+    except Exception:
+        logger.exception("Call report upsert from status failed call_id=%s", call_id)
+    # Backup if Retell webhook was missing/down: staff UI poll can still trigger SMS.
+    if mapped in ("Completed", "Failed") and disconnection:
+        try:
+            from form_filler.outreach_sms import maybe_send_call_outreach_sms
+
+            maybe_send_call_outreach_sms(detail)
+        except Exception:
+            logger.exception(
+                "Outreach SMS from call-status failed call_id=%s", call_id
+            )
+    return {
+        "ok": True,
+        "call_id": call_id,
+        "retell_status": raw,
+        "status": mapped,
+        "disconnection_reason": disconnection,
+    }
+
+
 def handle_retell_webhook(payload: Dict[str, Any]) -> None:
-    """Retell webhook — SMS is sent only via the custom tool."""
+    """Retell webhook — mid-call tools still send SMS; missed/mid-call follow-ups fire here."""
     event = str(payload.get("event") or "")
     call = payload.get("call") if isinstance(payload.get("call"), dict) else {}
     if not call:
         return
-    logger.debug(
-        "Form filler webhook event=%s call_id=%s",
+    logger.info(
+        "Form filler webhook event=%s call_id=%s reason=%s status=%s",
         event,
         call.get("call_id"),
+        call.get("disconnection_reason"),
+        call.get("call_status") or call.get("status"),
     )
+    if event in ("call_started", "call_ended", "call_analyzed"):
+        try:
+            from form_filler.call_reporting import upsert_from_retell_call
+
+            upsert_from_retell_call(call)
+        except Exception:
+            logger.exception(
+                "Call report upsert failed call_id=%s", call.get("call_id")
+            )
+    # call_ended / call_analyzed: missed or mid-call follow-up SMS (deduped).
+    if event in ("call_ended", "call_analyzed"):
+        try:
+            from form_filler.outreach_sms import maybe_send_call_outreach_sms
+
+            result = maybe_send_call_outreach_sms(call)
+            logger.info(
+                "Outreach SMS result call_id=%s result=%s",
+                call.get("call_id"),
+                result,
+            )
+        except Exception:
+            logger.exception(
+                "Outreach SMS failed call_id=%s", call.get("call_id")
+            )
 
 
 def _agent_call_settings(flow: str = _FLOW_APPLE_HEALTH) -> Dict[str, Any]:
     org = _organization_name()
     return {
         "language": "multi",
-        "begin_message_delay_ms": 800,
+        # First-turn only; keep short so pickup feels immediate.
+        "begin_message_delay_ms": 200,
+        # 1 = no added wait after caller stops (Response Wait = 0).
+        "responsiveness": 1,
+        # Off: form guide has long typing silence then short "done" —
+        # dynamic wait learns to respond slower and adds 1–3s after done.
+        "enable_dynamic_responsiveness": False,
+        "interruption_sensitivity": 0.8,
+        # Prefer speed over accuracy for short cues like "done" / "next".
+        "stt_mode": "fast",
         "call_screening_option": {
             "agent_identity": "Maya",
             "call_purpose": (
@@ -1197,6 +1524,8 @@ def _create_llm(
 ) -> Tuple[str, str]:
     payload = {
         "model": (getattr(settings, "RETELL_MODEL", "") or "").strip() or None,
+        # Dedicated capacity — lowers / steadies LLM latency after short cues.
+        "model_high_priority": True,
         "general_prompt": prompt,
         "begin_message": greeting,
         "start_speaker": "agent",
@@ -1224,6 +1553,8 @@ def _update_llm(
         "begin_message": greeting,
         "start_speaker": "agent",
         "general_tools": _general_tools(flow),
+        # Dedicated capacity — lowers / steadies LLM latency after short cues.
+        "model_high_priority": True,
     }
     model = (getattr(settings, "RETELL_MODEL", "") or "").strip()
     if model:
@@ -1266,7 +1597,7 @@ def _publish_agent_version(agent_id: str, version: Any = 0) -> Tuple[bool, str]:
 
 def _agent_payload(name: str, llm_id: str, *, flow: str = _FLOW_APPLE_HEALTH) -> Dict[str, Any]:
     voice = (getattr(settings, "RETELL_VOICE", "") or "").strip() or "retell-Cimo"
-    return {
+    payload: Dict[str, Any] = {
         "agent_name": name,
         "response_engine": {"type": "retell-llm", "llm_id": llm_id},
         "voice_id": voice,
@@ -1275,6 +1606,11 @@ def _agent_payload(name: str, llm_id: str, *, flow: str = _FLOW_APPLE_HEALTH) ->
         "data_storage_setting": "everything",
         **_agent_call_settings(flow),
     }
+    webhook = _retell_webhook_url()
+    if webhook:
+        payload["webhook_url"] = webhook
+        payload["webhook_events"] = ["call_started", "call_ended", "call_analyzed"]
+    return payload
 
 
 def _create_agent(
@@ -1508,6 +1844,19 @@ def place_form_filler_call(
     _CALL_PHONES[call_id] = phone
     _CALL_SMS_COUNTS.setdefault(call_id, 0)
     _CALL_TRANSFER_UNLOCKED.discard(call_id)
+    try:
+        from form_filler.call_reporting import upsert_call_record
+
+        upsert_call_record(
+            call_id=call_id,
+            patient_name=who if who != "there" else "",
+            phone=phone,
+            status=str(data.get("call_status") or data.get("status") or "registered"),
+            live_agent_name=agent_name,
+            direction="outbound",
+        )
+    except Exception:
+        logger.exception("Call report create failed call_id=%s", call_id)
     return {
         "ok": True,
         "call_id": call_id,

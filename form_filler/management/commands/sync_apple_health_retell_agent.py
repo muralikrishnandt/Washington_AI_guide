@@ -21,6 +21,7 @@ from form_filler.apple_health_prompt import (
 )
 from form_filler.retell_services import (
     _FLOW_APPLE_HEALTH,
+    _agent_call_settings,
     _api_key,
     _create_agent,
     _create_agent_version,
@@ -29,6 +30,7 @@ from form_filler.retell_services import (
     _llm_id_of,
     _publish_agent_version,
     _retell_request,
+    _retell_webhook_url,
     _update_llm,
 )
 
@@ -170,6 +172,47 @@ class Command(BaseCommand):
             if not ok:
                 raise CommandError(upd_err or "Failed to update Retell LLM.")
             self.stdout.write(self.style.SUCCESS(f"Updated draft LLM {llm_id}"))
+
+            # Keep agent display name + speech latency + webhook on the draft.
+            speech = _agent_call_settings(_FLOW_APPLE_HEALTH)
+            webhook = _retell_webhook_url()
+            draft_patch = {
+                "agent_name": APPLE_HEALTH_AGENT_NAME,
+                "begin_message_delay_ms": speech.get("begin_message_delay_ms"),
+                "responsiveness": speech.get("responsiveness"),
+                "enable_dynamic_responsiveness": speech.get(
+                    "enable_dynamic_responsiveness"
+                ),
+                "interruption_sensitivity": speech.get(
+                    "interruption_sensitivity"
+                ),
+                "stt_mode": speech.get("stt_mode"),
+            }
+            if webhook:
+                draft_patch["webhook_url"] = webhook
+                draft_patch["webhook_events"] = [
+                    "call_started",
+                    "call_ended",
+                    "call_analyzed",
+                ]
+            st_name, _body, name_err = _retell_request(
+                "PATCH",
+                f"/update-agent/{current}",
+                json_body=draft_patch,
+                params={"version": str(draft_version)},
+            )
+            if st_name >= 400:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Could not update agent draft settings ({name_err or st_name})."
+                    )
+                )
+            else:
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"Draft agent_name/speech set to {APPLE_HEALTH_AGENT_NAME}"
+                    )
+                )
 
             # Publish the same agent_id draft (no new agent).
             ok, pub_err = _publish_agent_version(current, draft_version)

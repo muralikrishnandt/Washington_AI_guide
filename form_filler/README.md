@@ -37,8 +37,7 @@ Success `result` fields: `call_id`, `status`, `flow` (`apple_health`), `message`
 
 1. Live person — Retell `transfer_to_live_agent` uses `{{live_agent_phone}}` from the Live agent UI (sent on outbound)
 2. How-to video — custom tool texts `FORM_FILLER_HOW_TO_VIDEO_LINK`
-3. AI guide — existing Maya screen-by-screen guide
-4. AI fill — stubbed for next module
+3. AI guide — Maya screen-by-screen guide
 
 ## Sync Maya prompt to Retell
 
